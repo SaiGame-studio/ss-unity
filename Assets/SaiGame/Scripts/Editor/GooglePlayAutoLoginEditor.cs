@@ -19,6 +19,22 @@ namespace SaiGame.Services
         private static readonly GUIContent AutoSignInLabel = new GUIContent(
             "automatic sign-in configured");
 
+#if UNITY_6000_0_OR_NEWER
+        private BuildProfile existingAndroidProfile;
+        private BuildProfile highlightedAndroidProfile;
+
+        private void OnEnable()
+        {
+            RefreshExistingAndroidProfile();
+            EditorApplication.projectChanged += RefreshExistingAndroidProfile;
+        }
+
+        private void OnDisable()
+        {
+            EditorApplication.projectChanged -= RefreshExistingAndroidProfile;
+        }
+#endif
+
         public override void OnInspectorGUI()
         {
             bool allOnServers = true;
@@ -32,7 +48,7 @@ namespace SaiGame.Services
             }
 
 #if UNITY_6000_0_OR_NEWER
-            var androidProfile = AssetDatabase.LoadAssetAtPath<BuildProfile>(AndroidProfilePath);
+            var androidProfile = GetTargetAndroidProfile();
             bool hasDefine = androidProfile?.scriptingDefines?.Contains(GooglePlayDefine) == true;
 #else
             const bool hasDefine = false;
@@ -47,12 +63,13 @@ namespace SaiGame.Services
                 EditorStyles.wordWrappedLabel);
             EditorGUILayout.Space();
 
-            EditorGUILayout.LabelField("step 1. create an Android build profile", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("step 1. find or create an Android build profile", EditorStyles.boldLabel);
 #if UNITY_6000_0_OR_NEWER
             using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
             {
-                if (GUILayout.Button("Create Android Build Profile", GUILayout.ExpandWidth(false)))
-                    EditorApplication.delayCall += CreateAndroidBuildProfile;
+                string profileButton = androidProfile != null ? "Highlight Android Build Profile" : "Create Android Build Profile";
+                if (GUILayout.Button(profileButton, GUILayout.ExpandWidth(false)))
+                    EditorApplication.delayCall += FindOrCreateAndroidBuildProfile;
             }
 #else
             EditorGUILayout.HelpBox("Build profiles require Unity 6 or later.", MessageType.Warning);
@@ -61,6 +78,9 @@ namespace SaiGame.Services
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("step 2. add the scripting define", EditorStyles.boldLabel);
 #if UNITY_6000_0_OR_NEWER
+            if (androidProfile != null)
+                EditorGUILayout.LabelField($"Using {androidProfile.name}", EditorStyles.wordWrappedLabel);
+
             using (new EditorGUILayout.HorizontalScope())
             {
                 EditorGUILayout.SelectableLabel(GooglePlayDefine, EditorStyles.textField,
@@ -69,32 +89,93 @@ namespace SaiGame.Services
                                                    EditorApplication.isPlayingOrWillChangePlaymode))
                 {
                     if (GUILayout.Button(hasDefine ? "Added" : "Add to Profile", GUILayout.ExpandWidth(false)))
-                        EditorApplication.delayCall += AddGooglePlayDefine;
+                        EditorApplication.delayCall += () => AddGooglePlayDefine(androidProfile);
                 }
             }
 #endif
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("step 3. build with the Android profile", EditorStyles.boldLabel);
-            if (GUILayout.Button("Open Build Profiles", GUILayout.ExpandWidth(false)))
-                EditorApplication.delayCall += BuildPlayerWindow.ShowBuildPlayerWindow;
-
-            EditorGUILayout.LabelField(
-                $"Select {AndroidProfileName}, click Switch Profile if needed, and build.",
-                EditorStyles.wordWrappedLabel);
+            EditorGUILayout.LabelField("step 3. build and test on Android", EditorStyles.boldLabel);
         }
 
 #if UNITY_6000_0_OR_NEWER
-        private static void AddGooglePlayDefine()
+        private void RefreshExistingAndroidProfile()
         {
-            var profile = AssetDatabase.LoadAssetAtPath<BuildProfile>(AndroidProfilePath);
+            existingAndroidProfile = AssetDatabase.LoadAssetAtPath<BuildProfile>(AndroidProfilePath);
+            if (!IsProjectAndroidProfile(existingAndroidProfile))
+            {
+                existingAndroidProfile = AssetDatabase.FindAssets($"t:{typeof(BuildProfile).FullName}", new[] { "Assets" })
+                    .Select(AssetDatabase.GUIDToAssetPath)
+                    .OrderBy(path => path, StringComparer.Ordinal)
+                    .Select(AssetDatabase.LoadAssetAtPath<BuildProfile>)
+                    .FirstOrDefault(IsProjectAndroidProfile);
+            }
+
+            Repaint();
+        }
+
+        private BuildProfile GetTargetAndroidProfile()
+        {
+            var activeProfile = BuildProfile.GetActiveBuildProfile();
+            if (IsProjectAndroidProfile(activeProfile))
+                return activeProfile;
+
+            return IsProjectAndroidProfile(highlightedAndroidProfile) ? highlightedAndroidProfile : existingAndroidProfile;
+        }
+
+        private static bool IsProjectAndroidProfile(BuildProfile profile)
+        {
+            if (profile == null || AssetDatabase.GetAssetPath(profile)?.StartsWith("Assets/", StringComparison.Ordinal) != true)
+                return false;
+
+            using var serializedProfile = new SerializedObject(profile);
+            return serializedProfile.FindProperty("m_BuildTarget")?.intValue == (int)BuildTarget.Android;
+        }
+
+        private void HighlightAndroidProfile(BuildProfile profile)
+        {
+            highlightedAndroidProfile = profile;
+            OpenBuildProfiles(profile);
+            Repaint();
+        }
+
+        private static void OpenBuildProfiles(BuildProfile profile)
+        {
+            BuildPlayerWindow.ShowBuildPlayerWindow();
             if (profile == null)
                 return;
 
-            using var serializedProfile = new SerializedObject(profile);
-            if (serializedProfile.FindProperty("m_BuildTarget")?.intValue != (int)BuildTarget.Android)
+            // Unity uses this callback to select a custom profile in the Build Profiles list.
+            var windowType = Type.GetType("UnityEditor.Build.Profile.BuildProfileWindow, UnityEditor.BuildProfileModule");
+            var selectProfile = windowType?.GetMethod("OnBuildProfileCreated", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (selectProfile == null)
+                return;
+
+            var window = Resources.FindObjectsOfTypeAll(windowType).OfType<EditorWindow>().FirstOrDefault();
+            if (window == null)
+                return;
+
+            window.rootVisualElement.schedule.Execute(() =>
             {
-                EditorUtility.DisplayDialog("Add Scripting Define", $"The asset at {AndroidProfilePath} must be an Android build profile.", "OK");
+                if (window == null || profile == null)
+                    return;
+
+                try
+                {
+                    selectProfile.Invoke(window, new object[] { profile });
+                }
+                catch (TargetInvocationException exception)
+                {
+                    Debug.LogException(exception.InnerException ?? exception);
+                }
+            });
+        }
+
+        private void AddGooglePlayDefine(BuildProfile profile)
+        {
+            if (!IsProjectAndroidProfile(profile))
+            {
+                EditorUtility.DisplayDialog("Add Scripting Define", "Find or create an Android build profile in step 1.", "OK");
                 return;
             }
 
@@ -103,6 +184,7 @@ namespace SaiGame.Services
                 return;
 
             Undo.RecordObject(profile, "Add Google Play Games Scripting Define");
+            using var serializedProfile = new SerializedObject(profile);
             var definesSection = serializedProfile.FindProperty("m_HasScriptingDefines");
             if (definesSection != null)
             {
@@ -111,19 +193,23 @@ namespace SaiGame.Services
             }
             profile.scriptingDefines = defines.Append(GooglePlayDefine).ToArray();
             AssetDatabase.SaveAssetIfDirty(profile);
+            HighlightAndroidProfile(profile);
         }
 
-        private static void CreateAndroidBuildProfile()
+        private void FindOrCreateAndroidBuildProfile()
         {
-            const string dialogTitle = "Create Android Build Profile";
-            UnityEngine.Object existingAsset = AssetDatabase.LoadMainAssetAtPath(AndroidProfilePath);
-            if (existingAsset != null)
+            RefreshExistingAndroidProfile();
+            var targetProfile = GetTargetAndroidProfile();
+            if (targetProfile != null)
             {
-                if (existingAsset is BuildProfile existingProfile &&
-                    new SerializedObject(existingProfile).FindProperty("m_BuildTarget")?.intValue == (int)BuildTarget.Android)
-                    EditorGUIUtility.PingObject(existingProfile);
-                else
-                    EditorUtility.DisplayDialog(dialogTitle, $"Another asset already exists at {AndroidProfilePath}.", "OK");
+                HighlightAndroidProfile(targetProfile);
+                return;
+            }
+
+            const string dialogTitle = "Create Android Build Profile";
+            if (AssetDatabase.LoadMainAssetAtPath(AndroidProfilePath) != null)
+            {
+                EditorUtility.DisplayDialog(dialogTitle, $"Another asset already exists at {AndroidProfilePath}.", "OK");
                 return;
             }
 
@@ -152,7 +238,7 @@ namespace SaiGame.Services
                 profileFactory.Invoke(null, new object[] { platformId, AndroidProfileName, null, -1, Array.Empty<string>() });
                 var profile = AssetDatabase.LoadAssetAtPath<BuildProfile>(AndroidProfilePath);
                 if (profile != null)
-                    EditorGUIUtility.PingObject(profile);
+                    HighlightAndroidProfile(profile);
             }
             catch (TargetInvocationException exception)
             {
