@@ -14,6 +14,7 @@ namespace SaiGame.Services
     public sealed class GooglePlayAutoLoginEditor : Editor
     {
         private const string GooglePlayDefine = "SAI_GOOGLE_PLAY_GAMES";
+        private const string PluginSetupGuideUrl = "https://developer.android.com/games/pgs/unity/unity-start";
         private const string AndroidProfileName = "Android Google Play Games";
         private const string AndroidProfilePath = "Assets/Settings/Build Profiles/" + AndroidProfileName + ".asset";
         private static readonly GUIContent AutoSignInLabel = new GUIContent(
@@ -59,11 +60,12 @@ namespace SaiGame.Services
                 EditorGUILayout.HelpBox("Attach this component to the same GameObject as SaiServer.", MessageType.Warning);
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("Configure the Google Play Games plugin before enabling sign-in.",
-                EditorStyles.wordWrappedLabel);
-            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("step 1. set up the Google Play Games plugin", EditorStyles.boldLabel);
+            if (GUILayout.Button("Open Plugin Setup Guide", GUILayout.ExpandWidth(false)))
+                Application.OpenURL(PluginSetupGuideUrl);
 
-            EditorGUILayout.LabelField("step 1. find or create an Android build profile", EditorStyles.boldLabel);
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("step 2. find or create an Android build profile", EditorStyles.boldLabel);
 #if UNITY_6000_0_OR_NEWER
             using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
             {
@@ -76,7 +78,7 @@ namespace SaiGame.Services
 #endif
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("step 2. add the scripting define", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("step 3. add the scripting define", EditorStyles.boldLabel);
 #if UNITY_6000_0_OR_NEWER
             if (androidProfile != null)
                 EditorGUILayout.LabelField($"Using {androidProfile.name}", EditorStyles.wordWrappedLabel);
@@ -95,7 +97,7 @@ namespace SaiGame.Services
 #endif
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("step 3. build and test on Android", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("step 4. build and test on Android", EditorStyles.boldLabel);
         }
 
 #if UNITY_6000_0_OR_NEWER
@@ -175,7 +177,7 @@ namespace SaiGame.Services
         {
             if (!IsProjectAndroidProfile(profile))
             {
-                EditorUtility.DisplayDialog("Add Scripting Define", "Find or create an Android build profile in step 1.", "OK");
+                EditorUtility.DisplayDialog("Add Scripting Define", "Find or create an Android build profile in step 2.", "OK");
                 return;
             }
 
