@@ -44,9 +44,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9dedc7a3ce4754b469a3fb1553e482b2, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SaiGame.LevelPlaySample.AdsManager
-  androidAppKey: 
+  androidAppKey: 29c238d75
   iosAppKey: 
-  ads: []
+  ads:
+  - {fileID: 0}
+  adsHolder: {fileID: 0}
 --- !u!1 &1694213750892974901
 GameObject:
   m_ObjectHideFlags: 0
@@ -354,8 +356,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SaiGame.Services.DailyTimeframe
   poolKey: 
   timeframePreset: 0
-  startDate: 2026-11-09
-  endDate: 2026-11-15
+  startDate: 2026-11-23
+  endDate: 2026-11-29
   currentResponse:
     pool_id: 
     days_ahead: 0
@@ -923,6 +925,7 @@ GameObject:
   - component: {fileID: 8686393883881292769}
   - component: {fileID: 813458455079530658}
   - component: {fileID: 207283731097068101}
+  - component: {fileID: 7364167267926568373}
   - component: {fileID: 3797376410084372741}
   - component: {fileID: 390271473075436921}
   - component: {fileID: 27159321914394544}
@@ -1001,7 +1004,7 @@ MonoBehaviour:
   useHttps: 1
   envOverrideServerEndpoint: 0
   envOverrideGameId: 1
-  envOverrideCredentials: 0
+  envOverrideCredentials: 1
   buildEnvOverrideGameId: 1
   gameId: 
   requestTimeout: 30
@@ -1039,7 +1042,7 @@ MonoBehaviour:
     is_verified: 0
     created_at: 0
   loginTime: 0
-  autoLogin: 1
+  autoLogin: 0
   persistTokens: 1
   autoRefreshToken: 1
   refreshBeforeExpireMinutes: 5
@@ -1077,6 +1080,19 @@ MonoBehaviour:
   isLoggingIn: 0
   maxLoginDurationSeconds: 300
   defaultPollIntervalSeconds: 2
+--- !u!114 &7364167267926568373
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6971719431293405431}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 17ca3f5f312d449aa882a6be99642a3b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SaiGame.Services.GooglePlayAutoLogin
+  autoLoginOnStart: 0
 --- !u!114 &3797376410084372741
 MonoBehaviour:
   m_ObjectHideFlags: 0

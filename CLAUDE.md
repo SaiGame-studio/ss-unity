@@ -37,6 +37,11 @@ These rules are MANDATORY for all code contributions in this Unity project. They
 - Vietnamese (or any non-English language) is forbidden in code and comments.
 - The only exception is dedicated multilingual localization/translation files.
 
+### A.7 Unity Editor Tooling
+- Use Unity CLI or Unity MCP for Unity Editor operations, including inspecting the Inspector, refreshing assets, compiling scripts, and editing scenes or prefabs.
+- Use Computer Use or other desktop UI automation only when the user explicitly requests it for the current task.
+- If neither Unity tool can perform a required Editor operation, report the blocker and ask how to proceed.
+
 ---
 
 ## B. C# / Unity Code Rules
