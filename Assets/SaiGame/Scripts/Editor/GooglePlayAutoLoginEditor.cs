@@ -1,8 +1,8 @@
+using System;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
 #if UNITY_6000_0_OR_NEWER
-using System;
 using System.Reflection;
 using UnityEditor.Build.Profile;
 #endif
@@ -17,24 +17,54 @@ namespace SaiGame.Services
         private const string PluginSetupGuideUrl = "https://developer.android.com/games/pgs/unity/unity-start";
         private const string AndroidProfileName = "Android Google Play Games";
         private const string AndroidProfilePath = "Assets/Settings/Build Profiles/" + AndroidProfileName + ".asset";
+        private const string PluginScriptName = "PlayGamesPlatform";
+        private const string AndroidSetupMenuPath = "Window/Google Play Games/Setup/Android setup...";
+        private const string PlayConsoleAppsUrl = "https://play.google.com/console/u/0/developers/app-list";
+        private const string AndroidResourcesPath = "Game dashboard > Grow users > Play Games Services > " +
+            "Setup and management > Configuration > Get resources > Android (XML)";
+        private const string WebClientIdNote =
+            "Optional in the plugin, required for SaiAuth: lets the server verify the player's sign-in";
+        private const string CloudCredentialsUrl = "https://console.cloud.google.com/apis/credentials";
+        private const string PluginMissingText = "Google Play Games plugin not installed";
+        private const string WarningIconName = "console.warnicon.sml";
+        // Icons cannot load during type initialization, so this is created on first draw.
+        private static GUIContent pluginMissingLabel;
         private static readonly GUIContent AutoSignInLabel = new GUIContent(
             "automatic sign-in configured");
 
+        private bool hasPlugin;
 #if UNITY_6000_0_OR_NEWER
         private BuildProfile existingAndroidProfile;
         private BuildProfile highlightedAndroidProfile;
+#endif
 
         private void OnEnable()
         {
-            RefreshExistingAndroidProfile();
-            EditorApplication.projectChanged += RefreshExistingAndroidProfile;
+            RefreshProjectState();
+            EditorApplication.projectChanged += RefreshProjectState;
         }
 
         private void OnDisable()
         {
-            EditorApplication.projectChanged -= RefreshExistingAndroidProfile;
+            EditorApplication.projectChanged -= RefreshProjectState;
         }
+
+        private void RefreshProjectState()
+        {
+            hasPlugin = IsPluginInstalled();
+#if UNITY_6000_0_OR_NEWER
+            RefreshExistingAndroidProfile();
 #endif
+            Repaint();
+        }
+
+        // The plugin compiles PlayGamesPlatform only for Android, so look for its script asset instead of its type.
+        private static bool IsPluginInstalled()
+        {
+            return AssetDatabase.FindAssets($"{PluginScriptName} t:{nameof(MonoScript)}")
+                .Select(AssetDatabase.GUIDToAssetPath)
+                .Any(path => path.EndsWith("/" + PluginScriptName + ".cs", StringComparison.Ordinal));
+        }
 
         public override void OnInspectorGUI()
         {
@@ -54,18 +84,43 @@ namespace SaiGame.Services
 #else
             const bool hasDefine = false;
 #endif
-            DrawStatus(allOnServers && hasDefine);
+            DrawStatus(allOnServers && hasPlugin && hasDefine);
 
             if (!allOnServers)
                 EditorGUILayout.HelpBox("Attach this component to the same GameObject as SaiServer.", MessageType.Warning);
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("step 1. set up the Google Play Games plugin", EditorStyles.boldLabel);
+            if (hasPlugin)
+                EditorGUILayout.HelpBox("Google Play Games plugin is installed.", MessageType.Info);
+            else
+                EditorGUILayout.HelpBox("Google Play Games plugin is not installed.", MessageType.Warning);
             if (GUILayout.Button("Open Plugin Setup Guide", GUILayout.ExpandWidth(false)))
                 Application.OpenURL(PluginSetupGuideUrl);
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("step 2. find or create an Android build profile", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("step 2. configure the plugin for Android", EditorStyles.boldLabel);
+            if (GUILayout.Button("Get Android Resources", GUILayout.ExpandWidth(false)))
+                Application.OpenURL(PlayConsoleAppsUrl);
+            EditorGUILayout.LabelField(AndroidResourcesPath, EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.Space();
+            if (GUILayout.Button("Get Web Client ID", GUILayout.ExpandWidth(false)))
+                Application.OpenURL(CloudCredentialsUrl);
+            EditorGUILayout.LabelField(WebClientIdNote, EditorStyles.wordWrappedMiniLabel);
+            EditorGUILayout.Space();
+            using (new EditorGUI.DisabledScope(!hasPlugin))
+            {
+                if (GUILayout.Button("Open Android Setup", GUILayout.ExpandWidth(false)))
+                    EditorApplication.delayCall += OpenAndroidSetup;
+            }
+            if (!hasPlugin)
+            {
+                pluginMissingLabel ??= new GUIContent(PluginMissingText, EditorGUIUtility.IconContent(WarningIconName).image);
+                EditorGUILayout.LabelField(pluginMissingLabel, EditorStyles.wordWrappedMiniLabel);
+            }
+
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("step 3. find or create an Android build profile", EditorStyles.boldLabel);
 #if UNITY_6000_0_OR_NEWER
             using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
             {
@@ -78,7 +133,7 @@ namespace SaiGame.Services
 #endif
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("step 3. add the scripting define", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("step 4. add the scripting define", EditorStyles.boldLabel);
 #if UNITY_6000_0_OR_NEWER
             if (androidProfile != null)
                 EditorGUILayout.LabelField($"Using {androidProfile.name}", EditorStyles.wordWrappedLabel);
@@ -87,7 +142,7 @@ namespace SaiGame.Services
             {
                 EditorGUILayout.SelectableLabel(GooglePlayDefine, EditorStyles.textField,
                     GUILayout.Height(EditorGUIUtility.singleLineHeight));
-                using (new EditorGUI.DisabledScope(androidProfile == null || hasDefine ||
+                using (new EditorGUI.DisabledScope(!hasPlugin || androidProfile == null || hasDefine ||
                                                    EditorApplication.isPlayingOrWillChangePlaymode))
                 {
                     if (GUILayout.Button(hasDefine ? "Added" : "Add to Profile", GUILayout.ExpandWidth(false)))
@@ -97,7 +152,7 @@ namespace SaiGame.Services
 #endif
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("step 4. build and test on Android", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("step 5. build and test on Android", EditorStyles.boldLabel);
         }
 
 #if UNITY_6000_0_OR_NEWER
@@ -112,8 +167,6 @@ namespace SaiGame.Services
                     .Select(AssetDatabase.LoadAssetAtPath<BuildProfile>)
                     .FirstOrDefault(IsProjectAndroidProfile);
             }
-
-            Repaint();
         }
 
         private BuildProfile GetTargetAndroidProfile()
@@ -177,7 +230,7 @@ namespace SaiGame.Services
         {
             if (!IsProjectAndroidProfile(profile))
             {
-                EditorUtility.DisplayDialog("Add Scripting Define", "Find or create an Android build profile in step 2.", "OK");
+                EditorUtility.DisplayDialog("Add Scripting Define", "Find or create an Android build profile in step 3.", "OK");
                 return;
             }
 
@@ -201,6 +254,7 @@ namespace SaiGame.Services
         private void FindOrCreateAndroidBuildProfile()
         {
             RefreshExistingAndroidProfile();
+            Repaint();
             var targetProfile = GetTargetAndroidProfile();
             if (targetProfile != null)
             {
@@ -249,6 +303,12 @@ namespace SaiGame.Services
             }
         }
 #endif
+
+        private static void OpenAndroidSetup()
+        {
+            if (!EditorApplication.ExecuteMenuItem(AndroidSetupMenuPath))
+                EditorUtility.DisplayDialog("Android Setup", "Open Window > Google Play Games > Setup > Android setup.", "OK");
+        }
 
         private static void DrawStatus(bool isEnabled)
         {

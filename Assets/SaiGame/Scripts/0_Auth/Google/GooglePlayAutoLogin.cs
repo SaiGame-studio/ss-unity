@@ -14,6 +14,7 @@ namespace SaiGame.Services
     /// </summary>
     /// <remarks>
     /// Import and configure the Google Play Games for Unity plugin and attach this component to the SaiServer GameObject.
+    /// Paste the Play Console Android resources and the web client ID into the plugin's Android setup.
     /// Use this component's Inspector to highlight an existing Android build profile or create one.
     /// The build profile and scripting define steps prefer the active Android build profile.
     /// Use Add to Profile to add SAI_GOOGLE_PLAY_GAMES, then switch to the profile in Build Profiles if needed and build.
