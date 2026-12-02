@@ -26,9 +26,12 @@ namespace SaiGame.Services
             "Optional in the plugin, required for SaiAuth: lets the server verify the player's sign-in";
         private const string CloudCredentialsUrl = "https://console.cloud.google.com/apis/credentials";
         private const string PluginMissingText = "Google Play Games plugin not installed";
+        private const string PluginInstalledText = "Google Play Games plugin installed";
         private const string WarningIconName = "console.warnicon.sml";
-        // Icons cannot load during type initialization, so this is created on first draw.
+        private const string CheckIconName = "TestPassed";
+        // Icons cannot load during type initialization, so these are created on first draw.
         private static GUIContent pluginMissingLabel;
+        private static GUIContent pluginInstalledLabel;
         private static readonly GUIContent AutoSignInLabel = new GUIContent(
             "automatic sign-in configured");
 
@@ -91,12 +94,9 @@ namespace SaiGame.Services
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("step 1. set up the Google Play Games plugin", EditorStyles.boldLabel);
-            if (hasPlugin)
-                EditorGUILayout.HelpBox("Google Play Games plugin is installed.", MessageType.Info);
-            else
-                EditorGUILayout.HelpBox("Google Play Games plugin is not installed.", MessageType.Warning);
             if (GUILayout.Button("Open Plugin Setup Guide", GUILayout.ExpandWidth(false)))
                 Application.OpenURL(PluginSetupGuideUrl);
+            DrawPluginStatus(hasPlugin);
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("step 2. configure the plugin for Android", EditorStyles.boldLabel);
@@ -114,10 +114,7 @@ namespace SaiGame.Services
                     EditorApplication.delayCall += OpenAndroidSetup;
             }
             if (!hasPlugin)
-            {
-                pluginMissingLabel ??= new GUIContent(PluginMissingText, EditorGUIUtility.IconContent(WarningIconName).image);
-                EditorGUILayout.LabelField(pluginMissingLabel, EditorStyles.wordWrappedMiniLabel);
-            }
+                DrawPluginStatus(false);
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("step 3. find or create an Android build profile", EditorStyles.boldLabel);
@@ -153,6 +150,14 @@ namespace SaiGame.Services
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("step 5. build and test on Android", EditorStyles.boldLabel);
+        }
+
+        private static void DrawPluginStatus(bool isInstalled)
+        {
+            GUIContent label = isInstalled
+                ? (pluginInstalledLabel ??= new GUIContent(PluginInstalledText, EditorGUIUtility.IconContent(CheckIconName).image))
+                : (pluginMissingLabel ??= new GUIContent(PluginMissingText, EditorGUIUtility.IconContent(WarningIconName).image));
+            EditorGUILayout.LabelField(label, EditorStyles.wordWrappedMiniLabel);
         }
 
 #if UNITY_6000_0_OR_NEWER
