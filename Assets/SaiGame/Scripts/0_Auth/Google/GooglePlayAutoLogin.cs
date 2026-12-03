@@ -5,6 +5,8 @@ using System.Collections;
 using System.Collections.Generic;
 using GooglePlayGames;
 using GooglePlayGames.BasicApi;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 #endif
 
 namespace SaiGame.Services
@@ -13,14 +15,14 @@ namespace SaiGame.Services
     /// Signs in to SaiAuth with Google Play Games on Android.
     /// </summary>
     /// <remarks>
+    /// Enable Google Play Games in the game's Sai Server Studio settings.
     /// Import and configure the Google Play Games for Unity plugin and attach this component to the SaiServer GameObject.
     /// Paste the Play Console Android resources and the web client ID into the plugin's Android setup.
     /// Use this component's Inspector to highlight an existing Android build profile or create one.
     /// The build profile and scripting define steps prefer the active Android build profile.
     /// Use Add to Profile to add SAI_GOOGLE_PLAY_GAMES, then switch to the profile in Build Profiles if needed and build.
     /// Remove the define from the build profile and rebuild to turn off this flow.
-    /// The Web Client ID in Unity must match GOOGLE_PLAY_OAUTH_CLIENT_ID on the SaiAuth backend.
-    /// Set GOOGLE_PLAY_OAUTH_CLIENT_SECRET on the backend only.
+    /// Use the same Web Client ID in the plugin and the game's Studio settings. Save the client secret in Studio.
     /// </remarks>
     [DisallowMultipleComponent]
     public sealed class GooglePlayAutoLogin : SaiBehaviour
@@ -91,6 +93,7 @@ namespace SaiGame.Services
 #if UNITY_ANDROID && !UNITY_EDITOR && SAI_GOOGLE_PLAY_GAMES
         private const float PlatformTimeoutSeconds = 120f;
         private const string AuthRequired = "GOOGLE_PLAY_SAI_AUTH_REQUIRED";
+        private const string NotConfigured = "GOOGLE_PLAY_NOT_CONFIGURED";
 
         private IEnumerator Login(bool automatic)
         {
@@ -127,6 +130,24 @@ namespace SaiGame.Services
             if (!Guid.TryParse(attachedServer.GameId, out Guid gameId) || gameId == Guid.Empty)
             {
                 Complete(null, "GOOGLE_PLAY_GAME_REQUIRED");
+                yield break;
+            }
+
+            bool? enabled = null;
+            yield return attachedServer.GetPublicGameInfo(gameId, json => enabled = ReadGooglePlayEnabled(json));
+            if (!HasActiveServer || auth == null)
+            {
+                Complete(null, auth == null ? AuthRequired : ServerRequired);
+                yield break;
+            }
+            if (auth.IsAuthenticated || auth.RequiresTwoFactor || (automatic && enabled == false))
+            {
+                loginFlow = null;
+                yield break;
+            }
+            if (enabled == false)
+            {
+                Complete(null, NotConfigured);
                 yield break;
             }
 
@@ -206,6 +227,20 @@ namespace SaiGame.Services
             string body = JsonUtility.ToJson(new ServerAuthCode { auth_code = code });
             yield return auth.LoginWithGooglePlay(body, response => login = response, reason => error = reason);
             Complete(login, error ?? "GOOGLE_PLAY_LOGIN_FAILED");
+        }
+
+        private static bool? ReadGooglePlayEnabled(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            try
+            {
+                JToken enabled = JObject.Parse(json)["google_play_games_enabled"];
+                return enabled?.Type == JTokenType.Boolean ? enabled.Value<bool>() : (bool?)null;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
         }
 
         [Serializable]

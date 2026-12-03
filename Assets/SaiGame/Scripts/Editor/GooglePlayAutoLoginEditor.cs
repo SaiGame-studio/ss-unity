@@ -14,6 +14,7 @@ namespace SaiGame.Services
     public sealed class GooglePlayAutoLoginEditor : Editor
     {
         private const string GooglePlayDefine = "SAI_GOOGLE_PLAY_GAMES";
+        private const string StudioGooglePlayUrl = "https://server.saigame.studio/games/{0}?tab=google-play";
         private const string PluginSetupGuideUrl = "https://developer.android.com/games/pgs/unity/unity-start";
         private const string AndroidProfileName = "Android Google Play Games";
         private const string AndroidProfilePath = "Assets/Settings/Build Profiles/" + AndroidProfileName + ".asset";
@@ -23,7 +24,7 @@ namespace SaiGame.Services
         private const string AndroidResourcesPath = "Game dashboard > Grow users > Play Games Services > " +
             "Setup and management > Configuration > Get resources > Android (XML)";
         private const string WebClientIdNote =
-            "Optional in the plugin, required for SaiAuth: lets the server verify the player's sign-in";
+            "Use the same Web Client ID here and in the game's Sai Server settings.";
         private const string CloudCredentialsUrl = "https://console.cloud.google.com/apis/credentials";
         private const string PluginMissingText = "Google Play Games plugin not installed";
         private const string PluginInstalledText = "Google Play Games plugin installed";
@@ -33,7 +34,9 @@ namespace SaiGame.Services
         private static GUIContent pluginMissingLabel;
         private static GUIContent pluginInstalledLabel;
         private static readonly GUIContent AutoSignInLabel = new GUIContent(
-            "automatic sign-in configured");
+            "Automatic sign-in configured");
+        // Steps 1 and 3 cannot be verified from the Editor, so only steps 2, 4 and 5 are checked.
+        private const string AutoSignInNote = "Checked automatically when steps 2, 4 and 5 below are done.";
 
         private bool hasPlugin;
 #if UNITY_6000_0_OR_NEWER
@@ -87,19 +90,23 @@ namespace SaiGame.Services
 #else
             const bool hasDefine = false;
 #endif
+            SaiServer server = GetSelectedServer();
+            EnvLoader.SyncEditorGameId(server);
             DrawStatus(allOnServers && hasPlugin && hasDefine);
 
             if (!allOnServers)
                 EditorGUILayout.HelpBox("Attach this component to the same GameObject as SaiServer.", MessageType.Warning);
 
+            DrawServerSetup(server);
+
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("step 1. set up the Google Play Games plugin", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("step 2. set up the Google Play Games plugin", EditorStyles.boldLabel);
             if (GUILayout.Button("Open Plugin Setup Guide", GUILayout.ExpandWidth(false)))
                 Application.OpenURL(PluginSetupGuideUrl);
             DrawPluginStatus(hasPlugin);
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("step 2. configure the plugin for Android", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("step 3. configure the plugin for Android", EditorStyles.boldLabel);
             if (GUILayout.Button("Get Android Resources", GUILayout.ExpandWidth(false)))
                 Application.OpenURL(PlayConsoleAppsUrl);
             EditorGUILayout.LabelField(AndroidResourcesPath, EditorStyles.wordWrappedMiniLabel);
@@ -117,7 +124,7 @@ namespace SaiGame.Services
                 DrawPluginStatus(false);
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("step 3. find or create an Android build profile", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("step 4. find or create an Android build profile", EditorStyles.boldLabel);
 #if UNITY_6000_0_OR_NEWER
             using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
             {
@@ -130,7 +137,7 @@ namespace SaiGame.Services
 #endif
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("step 4. add the scripting define", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("step 5. add the scripting define", EditorStyles.boldLabel);
 #if UNITY_6000_0_OR_NEWER
             if (androidProfile != null)
                 EditorGUILayout.LabelField($"Using {androidProfile.name}", EditorStyles.wordWrappedLabel);
@@ -149,7 +156,28 @@ namespace SaiGame.Services
 #endif
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("step 5. build and test on Android", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("step 6. build and test on Android", EditorStyles.boldLabel);
+        }
+
+        private SaiServer GetSelectedServer()
+        {
+            if (targets.Length != 1) return null;
+            ((GooglePlayAutoLogin)target).TryGetComponent(out SaiServer server);
+            return server;
+        }
+
+        private void DrawServerSetup(SaiServer server)
+        {
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("step 1. configure Google Play Games in Sai Server", EditorStyles.boldLabel);
+            // Always drawn; disabled without a game ID because the link must open that game's settings.
+            if (server == null || !Guid.TryParse(server.GameId, out Guid gameId))
+                gameId = Guid.Empty;
+            using (new EditorGUI.DisabledScope(gameId == Guid.Empty))
+            {
+                if (GUILayout.Button("Open Google Play Games Settings", GUILayout.ExpandWidth(false)))
+                    Application.OpenURL(string.Format(StudioGooglePlayUrl, gameId.ToString("D")));
+            }
         }
 
         private static void DrawPluginStatus(bool isInstalled)
@@ -235,7 +263,7 @@ namespace SaiGame.Services
         {
             if (!IsProjectAndroidProfile(profile))
             {
-                EditorUtility.DisplayDialog("Add Scripting Define", "Find or create an Android build profile in step 3.", "OK");
+                EditorUtility.DisplayDialog("Add Scripting Define", "Find or create an Android build profile in step 4.", "OK");
                 return;
             }
 
@@ -327,6 +355,7 @@ namespace SaiGame.Services
             EditorGUI.LabelField(labelRect, AutoSignInLabel);
             using (new EditorGUI.DisabledScope(true))
                 EditorGUI.Toggle(checkboxRect, isEnabled);
+            EditorGUILayout.LabelField(AutoSignInNote, EditorStyles.wordWrappedMiniLabel);
         }
     }
 }

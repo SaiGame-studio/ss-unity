@@ -311,6 +311,18 @@ namespace SaiGame.Services
             return false;
         }
 
+        internal IEnumerator GetPublicGameInfo(Guid gameId, Action<string> onSuccess)
+        {
+            using (UnityWebRequest request = CreateAuthenticatedRequest($"/api/v1/public/games/{gameId:D}/info"))
+            {
+                request.timeout = 3;
+                request.redirectLimit = 0;
+                yield return request.SendWebRequest();
+                if (request.result == UnityWebRequest.Result.Success)
+                    onSuccess(request.downloadHandler.text);
+            }
+        }
+
         public IEnumerator GetRequest(string endpoint, Action<string> onSuccess, Action<string> onError)
         {
             if (!this.ValidateGamerProgressRequest(endpoint, "GET", onError))
