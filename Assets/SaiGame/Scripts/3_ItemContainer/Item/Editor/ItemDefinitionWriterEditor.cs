@@ -6,7 +6,7 @@ namespace SaiGame.Services
     [CustomEditor(typeof(ItemDefinitionWriter))]
     public class ItemDefinitionWriterEditor : Editor
     {
-        private const string GUIDE_URL = "https://server.saigame.studio/tutorials/tips/item-definition-writer";
+        private const string GUIDE_URL = "https://server.saigame.studio/tutorials/guides/item-definition-writer";
 
         private const float VERIFY_BUTTON_WIDTH = 70f;
         private const float GUIDE_BUTTON_WIDTH = 90f;
@@ -30,13 +30,14 @@ namespace SaiGame.Services
         private static GUIStyle successStyle;
         private static GUIStyle statusStyle;
 
-        [InitializeOnLoadMethod]
-        private static void RegisterEditModeResolvers()
+        private void OnEnable()
         {
-            ItemDefinitionWriter.EditModeBaseUrlResolver = EnvLoader.GetEditorBaseUrl;
-            ItemDefinitionWriter.EnvGameIdReader = () => EnvLoader.EditorGameId;
-            ItemDefinitionWriter.EnvUsernameReader = EnvLoader.ReadUsername;
-            ItemDefinitionWriter.EnvPasswordReader = EnvLoader.ReadPassword;
+            StudioSession.Changed += this.Repaint;
+        }
+
+        private void OnDisable()
+        {
+            StudioSession.Changed -= this.Repaint;
         }
 
         public override void OnInspectorGUI()

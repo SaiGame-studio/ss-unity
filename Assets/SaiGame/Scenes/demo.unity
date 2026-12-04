@@ -460,6 +460,42 @@ PrefabInstance:
       propertyPath: 'ads.Array.data[0]'
       value: 
       objectReference: {fileID: 0}
+    - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testInput.name
+      value: Test Entity 20261204231502
+      objectReference: {fileID: 0}
+    - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testInput.stats
+      value: '{"hp": 100, "attack": 10}'
+      objectReference: {fileID: 0}
+    - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testInput.rarity
+      value: common
+      objectReference: {fileID: 0}
+    - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testEntityDefUuid
+      value: 62432fef-1cb8-402f-b955-587f50a5353f
+      objectReference: {fileID: 0}
+    - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testInput.metadata
+      value: '{"source": "unity_test"}'
+      objectReference: {fileID: 0}
+    - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testInput.abilities
+      value: '[{"id": "bite", "damage": 5}]'
+      objectReference: {fileID: 0}
+    - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testInput.entity_key
+      value: test_entity_20261204231502
+      objectReference: {fileID: 0}
+    - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testInput.description
+      value: Created by EntityDefinitionWriter test data.
+      objectReference: {fileID: 0}
+    - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testInput.entity_type
+      value: enemy
+      objectReference: {fileID: 0}
     - target: {fileID: 5323172006139148077, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: endDate
       value: 2026-12-06
@@ -467,6 +503,38 @@ PrefabInstance:
     - target: {fileID: 5323172006139148077, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: startDate
       value: 2026-11-30
+      objectReference: {fileID: 0}
+    - target: {fileID: 6947051347779968379, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testPoolUuid
+      value: c6761abd-7615-4ce1-90d6-878c96526945
+      objectReference: {fileID: 0}
+    - target: {fileID: 6947051347779968379, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testInput.name
+      value: Test Pool 20261204160000
+      objectReference: {fileID: 0}
+    - target: {fileID: 6947051347779968379, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testInput.metadata
+      value: '{"source":"unity_test"}'
+      objectReference: {fileID: 0}
+    - target: {fileID: 6947051347779968379, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testInput.pool_key
+      value: test_pool_20261204160000
+      objectReference: {fileID: 0}
+    - target: {fileID: 6947051347779968379, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testInput.description
+      value: Created by EntityPoolWriter test data.
+      objectReference: {fileID: 0}
+    - target: {fileID: 6947051347779968379, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testInput.entries.Array.size
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6947051347779968379, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testInput.entries.Array.data[0].weight
+      value: 100
+      objectReference: {fileID: 0}
+    - target: {fileID: 6947051347779968379, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: testInput.entries.Array.data[0].entity_definition_id
+      value: 077352a0-d568-410d-b1a2-f4af3010ddd3
       objectReference: {fileID: 0}
     - target: {fileID: 6971719431293405431, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: m_Name

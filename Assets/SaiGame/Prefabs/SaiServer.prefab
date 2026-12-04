@@ -113,6 +113,83 @@ MonoBehaviour:
   scriptName: 
   requestBody: "{\n    \"payload\": {\n\n    }\n}"
   jsonResponse: 
+--- !u!1 &4183418562372921608
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8799651983827393506}
+  - component: {fileID: 1889377524138711999}
+  - component: {fileID: 6947051347779968379}
+  m_Layer: 0
+  m_Name: Entity
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8799651983827393506
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4183418562372921608}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 8277413932139228352}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1889377524138711999
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4183418562372921608}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 49ed27b66dfc5f146a5b1c1d0eebd323, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SaiGame.Services.EntityDefinitionWriter
+  testInput:
+    entity_key: 
+    entity_type: 
+    name: 
+    description: 
+    icon_url: 
+    rarity: 
+    stats: 
+    abilities: 
+    metadata: 
+    is_active: 1
+  testEntityDefUuid: 
+--- !u!114 &6947051347779968379
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4183418562372921608}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8a04622018958bb4bafc2252625f263b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SaiGame.Services.EntityPoolWriter
+  testInput:
+    pool_key: 
+    name: 
+    description: 
+    metadata: 
+    is_active: 1
+    entries: []
+  testPoolUuid: 
 --- !u!1 &4330135680898373133
 GameObject:
   m_ObjectHideFlags: 0
@@ -728,8 +805,6 @@ MonoBehaviour:
     max_owned_quantity: 0
     grid_width: 1
     grid_height: 1
-    client_writable: 0
-    allow_client_update_qty: 0
   testItemDefUuid: 
 --- !u!1 &5574195839657187037
 GameObject:
@@ -980,6 +1055,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 750887673584618928}
+  - {fileID: 8799651983827393506}
   - {fileID: 3667272808700333575}
   - {fileID: 8448881463889205349}
   - {fileID: 7391328292783992900}
