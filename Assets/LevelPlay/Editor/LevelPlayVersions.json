@@ -1,8 +1,17 @@
 {
+  "externalDependencyManager": {
+    "version": "2.1.1"
+  },
   "unityPackage": {
     "displayName": "Unity Package",
     "packageURL": "https://github.com/ironsource-mobile/Unity-sdk/raw/master/${VERSION}/UnityLevelPlay_v${VERSION}.unitypackage",
     "versions": {
+      "9.7.1": {
+        "ironSourceSdkVersion": "[9.7.0, 10.0["
+      },
+      "9.7.0": {
+        "ironSourceSdkVersion": "[9.7.0, 10.0["
+      },
       "9.6.0": {
         "ironSourceSdkVersion": "[9.5.0, 10.0["
       },
@@ -51,27 +60,27 @@
       "9.8.0": {
         "androidSdkVersion": "9.8.0",
         "iosSdkVersion": "9.8.0.0",
-        "message": "LevelPlay SDK 9.8.0 update: a new version is now available, and includes a streamlined API,\nimproved clarity, and removal of deprecated components for a smoother developer experience.\nTo update your Unity package and SDK to the latest, please follow this guide:\n<a href=\"https://developers.is.com/ironsource-mobile/unity/unity-plugin/unity-package-migration-9-0-0/\">https://developers.is.com/ironsource-mobile/unity/unity-plugin/unity-package-migration-9-0-0/</a>"
+        "message": "You are using LevelPlay SDK 9.8.0.\nThis version includes a streamlined API, improved clarity, and removal of deprecated components for a\nsmoother developer experience. For more information about the improvements in this release,\nplease visit the changelog and updated documentation:\n<a href=\"https://docs.unity.com/grow/levelplay/sdk/unity/changelog/\">https://docs.unity.com/grow/levelplay/sdk/unity/changelog/</a>\n<a href=\"https://docs.unity.com/grow/levelplay/sdk/unity/get-started/\">https://docs.unity.com/grow/levelplay/sdk/unity/get-started/</a>"
       },
       "9.7.0": {
         "androidSdkVersion": "9.7.0",
         "iosSdkVersion": "9.7.0.0",
-        "message": "LevelPlay SDK 9.7.0 update: a new version is now available, and includes a streamlined API,\nimproved clarity, and removal of deprecated components for a smoother developer experience.\nTo update your Unity package and SDK to the latest, please follow this guide:\n<a href=\"https://developers.is.com/ironsource-mobile/unity/unity-plugin/unity-package-migration-9-0-0/\">https://developers.is.com/ironsource-mobile/unity/unity-plugin/unity-package-migration-9-0-0/</a>"
+        "message": "You are using LevelPlay SDK 9.7.0.\nThis version includes a streamlined API, improved clarity, and removal of deprecated components for a\nsmoother developer experience. For more information about the improvements in this release,\nplease visit the changelog and updated documentation:\n<a href=\"https://docs.unity.com/grow/levelplay/sdk/unity/changelog/\">https://docs.unity.com/grow/levelplay/sdk/unity/changelog/</a>\n<a href=\"https://docs.unity.com/grow/levelplay/sdk/unity/get-started/\">https://docs.unity.com/grow/levelplay/sdk/unity/get-started/</a>"
       },
       "9.6.2": {
         "androidSdkVersion": "9.6.1",
         "iosSdkVersion": "9.6.1.0",
-        "message": "LevelPlay SDK 9.6.2 update: a new version is now available, and includes a streamlined API,\nimproved clarity, and removal of deprecated components for a smoother developer experience.\nTo update your Unity package and SDK to the latest, please follow this guide:\n<a href=\"https://developers.is.com/ironsource-mobile/unity/unity-plugin/unity-package-migration-9-0-0/\">https://developers.is.com/ironsource-mobile/unity/unity-plugin/unity-package-migration-9-0-0/</a>"
+        "message": "You are using LevelPlay SDK 9.6.2.\nThis version includes a streamlined API, improved clarity, and removal of deprecated components for a\nsmoother developer experience. For more information about the improvements in this release,\nplease visit the changelog and updated documentation:\n<a href=\"https://docs.unity.com/grow/levelplay/sdk/unity/changelog/\">https://docs.unity.com/grow/levelplay/sdk/unity/changelog/</a>\n<a href=\"https://docs.unity.com/grow/levelplay/sdk/unity/get-started/\">https://docs.unity.com/grow/levelplay/sdk/unity/get-started/</a>"
       },
       "9.6.1": {
         "androidSdkVersion": "9.6.0",
         "iosSdkVersion": "9.6.1.0",
-        "message": "LevelPlay SDK 9.6.1 update: a new version is now available, and includes a streamlined API,\nimproved clarity, and removal of deprecated components for a smoother developer experience.\nTo update your Unity package and SDK to the latest, please follow this guide:\n<a href=\"https://developers.is.com/ironsource-mobile/unity/unity-plugin/unity-package-migration-9-0-0/\">https://developers.is.com/ironsource-mobile/unity/unity-plugin/unity-package-migration-9-0-0/</a>"
+        "message": "You are using LevelPlay SDK 9.6.1.\nThis version includes a streamlined API, improved clarity, and removal of deprecated components for a\nsmoother developer experience. For more information about the improvements in this release,\nplease visit the changelog and updated documentation:\n<a href=\"https://docs.unity.com/grow/levelplay/sdk/unity/changelog/\">https://docs.unity.com/grow/levelplay/sdk/unity/changelog/</a>\n<a href=\"https://docs.unity.com/grow/levelplay/sdk/unity/get-started/\">https://docs.unity.com/grow/levelplay/sdk/unity/get-started/</a>"
       },
       "9.6.0": {
         "androidSdkVersion": "9.6.0",
         "iosSdkVersion": "9.6.0.0",
-        "message": "LevelPlay SDK 9.6.0 update: a new version is now available, and includes a streamlined API,\nimproved clarity, and removal of deprecated components for a smoother developer experience.\nTo update your Unity package and SDK to the latest, please follow this guide:\n<a href=\"https://developers.is.com/ironsource-mobile/unity/unity-plugin/unity-package-migration-9-0-0/\">https://developers.is.com/ironsource-mobile/unity/unity-plugin/unity-package-migration-9-0-0/</a>"
+        "message": "You are using LevelPlay SDK 9.6.0.\nThis version includes a streamlined API, improved clarity, and removal of deprecated components for a\nsmoother developer experience. For more information about the improvements in this release,\nplease visit the changelog and updated documentation:\n<a href=\"https://docs.unity.com/grow/levelplay/sdk/unity/changelog/\">https://docs.unity.com/grow/levelplay/sdk/unity/changelog/</a>\n<a href=\"https://docs.unity.com/grow/levelplay/sdk/unity/get-started/\">https://docs.unity.com/grow/levelplay/sdk/unity/get-started/</a>"
       },
       "9.5.0": {
         "androidSdkVersion": "9.5.0",
@@ -550,6 +559,17 @@
       "dependencyXmlFileName": "ISAppLovinAdapterDependencies.xml",
       "SKAdNetworkIdXmlURL": "https://s3.amazonaws.com/ssa.public/Unity/SKAdNetwork-IDs/All/skadnetworks.applovin.plist.xml",
       "versions": {
+        "5.15.0.0": {
+          "ironSourceSdkVersion": "[9.0.0, 10.0[",
+          "android": {
+            "adapterVersion": "5.12.0",
+            "adNetworkVersion": "13.7.1"
+          },
+          "ios": {
+            "adapterVersion": "5.11.0.0",
+            "adNetworkVersion": "13.7.1"
+          }
+        },
         "5.14.0.0": {
           "ironSourceSdkVersion": "[9.0.0, 10.0[",
           "android": {
@@ -1385,6 +1405,17 @@
       "dependencyXmlFileName": "ISFyberAdapterDependencies.xml",
       "SKAdNetworkIdXmlURL": "https://s3.amazonaws.com/ssa.public/Unity/SKAdNetwork-IDs/All/skadnetworks.fyber.plist.xml",
       "versions": {
+        "5.24.0.0": {
+          "ironSourceSdkVersion": "[9.0.0, 10.0[",
+          "android": {
+            "adapterVersion": "5.13.0",
+            "adNetworkVersion": "8.5.1"
+          },
+          "ios": {
+            "adapterVersion": "5.16.0.0",
+            "adNetworkVersion": "8.5.3"
+          }
+        },
         "5.23.0.0": {
           "ironSourceSdkVersion": "[9.0.0, 10.0[",
           "android": {
@@ -2429,6 +2460,17 @@
       "dependencyXmlFileName": "ISVungleAdapterDependencies.xml",
       "SKAdNetworkIdXmlURL": "https://s3.amazonaws.com/ssa.public/Unity/SKAdNetwork-IDs/All/skadnetworks.liftoff.plist.xml",
       "versions": {
+        "5.29.0.0": {
+          "ironSourceSdkVersion": "[9.0.0, 10.0[",
+          "android": {
+            "adapterVersion": "5.19.0",
+            "adNetworkVersion": "7.8.1"
+          },
+          "ios": {
+            "adapterVersion": "5.17.0.0",
+            "adNetworkVersion": "7.8.0"
+          }
+        },
         "5.28.0.0": {
           "ironSourceSdkVersion": "[9.0.0, 10.0[",
           "android": {
@@ -2752,11 +2794,21 @@
     },
     "Line": {
       "displayName": "Line",
-      "isNew": true,
       "dependencyXmlURL": "https://s3.amazonaws.com/ssa.public/Dependencies-xmls/Line/${VERSION}/ISLineAdapterDependencies.xml",
       "dependencyXmlFileName": "ISLineAdapterDependencies.xml",
       "SKAdNetworkIdXmlURL": "https://s3.amazonaws.com/ssa.public/Unity/SKAdNetwork-IDs/All/skadnetworks.line.plist.xml",
       "versions": {
+        "5.14.0.0": {
+          "ironSourceSdkVersion": "[9.0.0, 10.0[",
+          "android": {
+            "adapterVersion": "5.7.0",
+            "adNetworkVersion": "3.2.0"
+          },
+          "ios": {
+            "adapterVersion": "5.10.0.0",
+            "adNetworkVersion": "3.1.2"
+          }
+        },
         "5.13.0.0": {
           "ironSourceSdkVersion": "[9.0.0, 10.0[",
           "android": {
@@ -4778,7 +4830,6 @@
     },
     "PubMatic": {
       "displayName": "PubMatic",
-      "isNew": true,
       "dependencyXmlURL": "https://s3.amazonaws.com/ssa.public/Dependencies-xmls/PubMatic/${VERSION}/ISPubMaticAdapterDependencies.xml",
       "dependencyXmlFileName": "ISPubMaticAdapterDependencies.xml",
       "SKAdNetworkIdXmlURL": "https://s3.amazonaws.com/ssa.public/Unity/SKAdNetwork-IDs/All/skadnetworks.pubmatic.plist.xml",
@@ -5508,6 +5559,17 @@
       "dependencyXmlFileName": "ISYandexAdapterDependencies.xml",
       "SKAdNetworkIdXmlURL": "https://s3.amazonaws.com/ssa.public/Unity/SKAdNetwork-IDs/All/skadnetworks.yandex.plist.xml",
       "versions": {
+        "5.30.0.0": {
+          "ironSourceSdkVersion": "[9.0.0, 10.0[",
+          "android": {
+            "adapterVersion": "5.18.0",
+            "adNetworkVersion": "8.6.0"
+          },
+          "ios": {
+            "adapterVersion": "5.19.0.0",
+            "adNetworkVersion": "8.8.0"
+          }
+        },
         "5.29.0.0": {
           "ironSourceSdkVersion": "[9.0.0, 10.0[",
           "android": {
@@ -5842,7 +5904,6 @@
     },
     "YSO": {
       "displayName": "YSO",
-      "isNew": true,
       "dependencyXmlURL": "https://s3.amazonaws.com/ssa.public/Dependencies-xmls/YSO/${VERSION}/ISYSOAdapterDependencies.xml",
       "dependencyXmlFileName": "ISYSOAdapterDependencies.xml",
       "SKAdNetworkIdXmlURL": "https://s3.amazonaws.com/ssa.public/Unity/SKAdNetwork-IDs/All/skadnetworks.yso.plist.xml",
