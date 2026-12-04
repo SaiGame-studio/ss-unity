@@ -411,6 +411,7 @@ GameObject:
   - component: {fileID: 7353435024058604980}
   - component: {fileID: 8395767071459126564}
   - component: {fileID: 8601982102408770267}
+  - component: {fileID: 7202660670294962740}
   m_Layer: 0
   m_Name: Item
   m_TagString: Untagged
@@ -702,6 +703,34 @@ MonoBehaviour:
   lastResponse:
     total_items_granted: 0
     results: []
+--- !u!114 &7202660670294962740
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5318073927917700422}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5e465a098c217cd47a68df89c5591ed3, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SaiGame.Services.ItemDefinitionWriter
+  testInput:
+    item_code: 
+    name: 
+    description: 
+    category: 
+    rarity: 
+    base_stats: 
+    metadata: 
+    is_stackable: 0
+    max_stack_size: 0
+    max_owned_quantity: 0
+    grid_width: 1
+    grid_height: 1
+    client_writable: 0
+    allow_client_update_qty: 0
+  testItemDefUuid: 
 --- !u!1 &5574195839657187037
 GameObject:
   m_ObjectHideFlags: 0
@@ -1092,7 +1121,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 17ca3f5f312d449aa882a6be99642a3b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SaiGame.Services.GooglePlayAutoLogin
-  autoLoginOnStart: 0
 --- !u!114 &3797376410084372741
 MonoBehaviour:
   m_ObjectHideFlags: 0

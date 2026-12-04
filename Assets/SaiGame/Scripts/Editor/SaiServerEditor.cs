@@ -267,7 +267,8 @@ namespace SaiGame.Services
                 this.serializedObject.FindProperty("envOverrideCredentials"),
                 new GUIContent(
                     "Override credentials",
-                    "When checked, USERNAME / PASSWORD from .env are applied to SaiAuth when entering Play mode."));
+                    "When checked, SaiAuth uses USERNAME / PASSWORD from .env in Edit Mode and applies them when entering Play mode. " +
+                    "They are never saved to the scene."));
             this.serializedObject.ApplyModifiedProperties();
             if (overrodeGameId && !saiServer.EnvOverrideGameId)
                 EnvLoader.ClearEditorGameId(saiServer);

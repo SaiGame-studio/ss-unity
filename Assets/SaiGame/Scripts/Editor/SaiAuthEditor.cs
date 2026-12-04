@@ -61,6 +61,38 @@ namespace SaiGame.Services
             set => EditorPrefs.SetBool(PREF_SHOW_PASSWORDS, value);
         }
 
+        [InitializeOnLoadMethod]
+        private static void RegisterEditModeCredentials()
+        {
+            SaiAuth.EditModeUsernameResolver = auth => EnvLoader.GetEditorUsername(FindSaiServer(auth));
+            SaiAuth.EditModePasswordResolver = auth => EnvLoader.GetEditorPassword(FindSaiServer(auth));
+        }
+
+        private static SaiServer FindSaiServer(SaiAuth auth)
+        {
+            SaiServer server = auth != null ? auth.GetComponent<SaiServer>() : null;
+            return server != null ? server : SaiServer.Instance;
+        }
+
+        /// <summary>Same toggle as SaiServer "Override credentials", drawn here so it can be changed from SaiAuth.</summary>
+        private void DrawOverrideCredentialsToggle(SaiServer server)
+        {
+            if (server == null) return;
+
+            SerializedObject serverObject = new SerializedObject(server);
+            serverObject.Update();
+            using (new EditorGUI.DisabledScope(!EnvLoader.EnvFileExists() || !EnvAutoLoader.LoadEnvOnPlay))
+            {
+                EditorGUILayout.PropertyField(
+                    serverObject.FindProperty("envOverrideCredentials"),
+                    new GUIContent(
+                        "Override credentials",
+                        "Same setting as on SaiServer. When checked, USERNAME / PASSWORD from .env are used in Edit Mode " +
+                        "and applied to SaiAuth when entering Play mode. They are never saved to the scene."));
+            }
+            serverObject.ApplyModifiedProperties();
+        }
+
         private void DrawPasswordPropertyField(SerializedProperty property, string label)
         {
             string value = property.stringValue;
@@ -156,8 +188,24 @@ namespace SaiGame.Services
             if (this.showLoginInputs)
             {
                 EditorGUI.indentLevel++;
-                EditorGUILayout.PropertyField(serializedObject.FindProperty("username"), new GUIContent("Username"));
-                this.DrawPasswordPropertyField(serializedObject.FindProperty("password"), "Password");
+                SaiServer server = FindSaiServer(saiAuth);
+                this.DrawOverrideCredentialsToggle(server);
+                if (EnvLoader.UsesEditorCredentials(server))
+                {
+                    using (new EditorGUI.DisabledScope(true))
+                    {
+                        EditorGUILayout.TextField("Username (from .env)", saiAuth.GetUsername());
+                        if (this.showPasswords)
+                            EditorGUILayout.TextField("Password (from .env)", saiAuth.GetPassword());
+                        else
+                            EditorGUILayout.PasswordField("Password (from .env)", saiAuth.GetPassword());
+                    }
+                }
+                else
+                {
+                    EditorGUILayout.PropertyField(serializedObject.FindProperty("username"), new GUIContent("Username"));
+                    this.DrawPasswordPropertyField(serializedObject.FindProperty("password"), "Password");
+                }
                 EditorGUI.indentLevel--;
 
             }
