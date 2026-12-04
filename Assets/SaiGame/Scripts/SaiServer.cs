@@ -11,7 +11,7 @@ namespace SaiGame.Services
     [DefaultExecutionOrder(-100)]
     public class SaiServer : SaiSingleton<SaiServer>
     {
-        public const string PACKAGE_VERSION = "0.2.62e";
+        public const string PACKAGE_VERSION = "0.2.62-1";
         public const string PACKAGE_NAME = "Sai Server";
         // Optional headers that tell the server which client sent a request; the client ID is the game ID.
         public const string CLIENT_ID_HEADER = "X-Client-ID";
@@ -291,6 +291,7 @@ namespace SaiGame.Services
                     || path == "/api/v1/auth/login" || path == "/api/v1/auth/2fa/verify"
                     || path == "/api/v1/auth/refresh" || path == "/api/v1/auth/logout"
                     || path == "/api/v1/client/auth/google/session"
+                    || path == GooglePlayAutoLogin.LoginEndpoint
                     || path == SteamLogin.SignInEndpoint
                     || path == SteamLogin.StatusEndpoint
                     || path == SteamLink.LinkEndpoint
@@ -308,6 +309,18 @@ namespace SaiGame.Services
             Debug.LogError(error, gameObject);
             onError?.Invoke(error);
             return false;
+        }
+
+        internal IEnumerator GetPublicGameInfo(Guid gameId, Action<string> onSuccess)
+        {
+            using (UnityWebRequest request = CreateAuthenticatedRequest($"/api/v1/public/games/{gameId:D}/info"))
+            {
+                request.timeout = 3;
+                request.redirectLimit = 0;
+                yield return request.SendWebRequest();
+                if (request.result == UnityWebRequest.Result.Success)
+                    onSuccess(request.downloadHandler.text);
+            }
         }
 
         public IEnumerator GetRequest(string endpoint, Action<string> onSuccess, Action<string> onError)
@@ -345,6 +358,9 @@ namespace SaiGame.Services
 
             using (UnityWebRequest request = CreateAuthenticatedRequest(endpoint, "POST"))
             {
+                if (endpoint == GooglePlayAutoLogin.LoginEndpoint)
+                    request.redirectLimit = 0;
+
                 byte[] bodyRaw = Encoding.UTF8.GetBytes(jsonData);
                 request.uploadHandler = new UploadHandlerRaw(bodyRaw);
                 request.SetRequestHeader("Content-Type", "application/json");
@@ -364,6 +380,28 @@ namespace SaiGame.Services
                 }
                 else
                 {
+                    if (endpoint == GooglePlayAutoLogin.LoginEndpoint)
+                    {
+                        string code = request.responseCode switch
+                        {
+                            0 => "GOOGLE_PLAY_NETWORK_ERROR",
+                            404 => "GOOGLE_PLAY_UNAVAILABLE",
+                            _ => "GOOGLE_PLAY_REQUEST_FAILED"
+                        };
+                        try
+                        {
+                            var response = JsonUtility.FromJson<LoginResponse>(request.downloadHandler.text);
+                            if (!string.IsNullOrEmpty(response?.message_code))
+                                code = response.message_code;
+                        }
+                        catch (ArgumentException)
+                        {
+                            // Some gateways return a non-JSON error.
+                        }
+                        onError?.Invoke(code);
+                        yield break;
+                    }
+
                     string rawResponse = request.downloadHandler?.text ?? "No response data";
                     string errorMsg = $"POST {endpoint} failed: {request.error}\nResponse Code: {request.responseCode}\nRaw Data: {rawResponse}";
                     onError?.Invoke(errorMsg);
@@ -380,6 +418,7 @@ namespace SaiGame.Services
                 || path == "/api/v1/auth/2fa/verify"
                 || path == "/api/v1/auth/refresh" || path == "/api/v1/auth/logout"
                 || path.StartsWith(GOOGLE_SESSION_ENDPOINT, StringComparison.Ordinal)
+                || path == GooglePlayAutoLogin.LoginEndpoint
                 || path == SteamLogin.SignInEndpoint
                 || path == SteamLogin.StatusEndpoint
                 || path == SteamLink.LinkEndpoint
@@ -867,7 +906,12 @@ namespace SaiGame.Services
         protected virtual void LoadBattleScript()
         {
             if (this.battleScript != null) return;
-            this.battleScript = GetComponentInChildren<BattleScript>();
+            foreach (var candidate in GetComponentsInChildren<BattleScript>())
+            {
+                if (candidate is LuaScriptRunner) continue;
+                this.battleScript = candidate;
+                break;
+            }
             if (this.showDebugLog)
                 Debug.Log(transform.name + ": LoadBattleScript", gameObject);
         }

@@ -23,6 +23,19 @@ namespace SaiGame.Services
         // Relative to the project root (Unity's working directory).
         private const string BUILD_ENV_EXAMPLE_PATH = "Assets/SaiGame/env.build.example.txt";
         private const float CREATE_ENV_BUTTON_WIDTH = 110f;
+        private string displayedEnvEndpoint;
+        private string displayedEnvGameId;
+
+        private void OnEnable() => EditorApplication.update += RefreshEndpointPreview;
+
+        private void OnDisable() => EditorApplication.update -= RefreshEndpointPreview;
+
+        private void RefreshEndpointPreview()
+        {
+            if (Application.isPlaying) return;
+            if (EnvLoader.EditorEndpoint != displayedEnvEndpoint || EnvLoader.EditorGameId != displayedEnvGameId) Repaint();
+        }
+
         private void DrawGameName(SaiServer saiServer)
         {
             PublicGameInfoLookup.Update(saiServer);
@@ -44,6 +57,7 @@ namespace SaiGame.Services
 
         public override void OnInspectorGUI()
         {
+            EnvLoader.SyncEditorGameId((SaiServer)this.target);
             this.serializedObject.Update();
 
             EditorGUILayout.Space(5);
@@ -75,19 +89,21 @@ namespace SaiGame.Services
 
             EditorGUILayout.Space(5);
             EditorGUILayout.LabelField("Server Configuration", EditorStyles.boldLabel);
+            SaiServer endpointTarget = (SaiServer)this.target;
+            this.displayedEnvEndpoint = Application.isPlaying ? "" : EnvLoader.EditorEndpoint;
             using (new EditorGUI.DisabledScope(true))
             {
                 EditorGUILayout.TextField(
-                    new GUIContent("Server Endpoint", "Production only. Use SERVER_ENDPOINT in .env to target another server in the Editor."),
-                    SaiServer.PRODUCTION_BASE_URL);
+                    new GUIContent("Server Endpoint", "Effective server URL. In Edit Mode, previews the endpoint that will be used with the current .env settings."),
+                    EnvLoader.GetEditorBaseUrl(endpointTarget));
             }
 
-            SaiServer endpointTarget = (SaiServer)this.target;
-            if (endpointTarget != null && !string.IsNullOrEmpty(endpointTarget.ServerEndpointOverride))
+            if (!string.IsNullOrEmpty(this.displayedEnvEndpoint))
             {
-                EditorGUILayout.HelpBox(
-                    $"Overridden by .env SERVER_ENDPOINT for this play session: {endpointTarget.ServerEndpointOverride}",
-                    MessageType.Info);
+                string source = EnvAutoLoader.LoadEnvOnPlay && endpointTarget.EnvOverrideServerEndpoint
+                    ? "Using SERVER_ENDPOINT from .env."
+                    : $".env: {this.displayedEnvEndpoint} (override off)";
+                EditorGUILayout.LabelField(source, EditorStyles.wordWrappedMiniLabel);
             }
 
             EditorGUILayout.Space(5);
@@ -185,6 +201,14 @@ namespace SaiGame.Services
             this.serializedObject.ApplyModifiedProperties();
 
             SaiServer saiServer = (SaiServer)target;
+            this.displayedEnvGameId = Application.isPlaying ? "" : EnvLoader.EditorGameId;
+            if (!string.IsNullOrEmpty(this.displayedEnvGameId))
+            {
+                string source = EnvAutoLoader.LoadEnvOnPlay && saiServer.EnvOverrideGameId
+                    ? $"Using GAME_ID from .env: {this.displayedEnvGameId}"
+                    : $".env GAME_ID: {this.displayedEnvGameId} (override off)";
+                EditorGUILayout.LabelField(source, EditorStyles.wordWrappedMiniLabel);
+            }
             this.DrawGameName(saiServer);
 
             EditorGUILayout.Space(10);
@@ -227,23 +251,26 @@ namespace SaiGame.Services
 
             GUI.enabled = envExists && EnvAutoLoader.LoadEnvOnPlay;
             this.serializedObject.Update();
+            bool overrodeGameId = saiServer.EnvOverrideGameId;
             EditorGUILayout.PropertyField(
                 this.serializedObject.FindProperty("envOverrideServerEndpoint"),
                 new GUIContent(
                     "Override server endpoint",
-                    "When checked, SERVER_ENDPOINT from .env replaces the Server Endpoint option when entering Play mode. " +
+                    "When checked, the Inspector previews SERVER_ENDPOINT from .env and applies it when entering Play mode. " +
                     "The override lasts for the play session only and is never saved to the scene."));
             EditorGUILayout.PropertyField(
                 this.serializedObject.FindProperty("envOverrideGameId"),
                 new GUIContent(
                     "Override game id",
-                    "When checked, GAME_ID from .env replaces the Game Id when entering Play mode."));
+                    "When checked, GAME_ID from .env replaces the Game Id in Edit Mode and when entering Play mode."));
             EditorGUILayout.PropertyField(
                 this.serializedObject.FindProperty("envOverrideCredentials"),
                 new GUIContent(
                     "Override credentials",
                     "When checked, USERNAME / PASSWORD from .env are applied to SaiAuth when entering Play mode."));
             this.serializedObject.ApplyModifiedProperties();
+            if (overrodeGameId && !saiServer.EnvOverrideGameId)
+                EnvLoader.ClearEditorGameId(saiServer);
             EditorGUI.indentLevel--;
             GUI.enabled = true;
 
@@ -380,7 +407,7 @@ namespace SaiGame.Services
                         Debug.Log("<color=#FFCC00><b>[SaiServer] ► Show Service Info</b></color>");
                         bool hasUser = saiServer.CurrentUser != null && !string.IsNullOrEmpty(saiServer.CurrentUser.username);
                         string userInfo = hasUser ? $"User: {saiServer.CurrentUser.username}" : "No user";
-                        Debug.Log($"Base URL: {saiServer.BaseUrl}, Authenticated: {saiServer.IsAuthenticated}, {userInfo}");
+                        Debug.Log($"Base URL: {EnvLoader.GetEditorBaseUrl(saiServer)}, Authenticated: {saiServer.IsAuthenticated}, {userInfo}");
                     }
                 }
             }

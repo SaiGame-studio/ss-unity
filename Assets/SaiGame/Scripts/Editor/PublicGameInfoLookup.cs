@@ -49,21 +49,40 @@ namespace SaiGame.Services
         // Fetches only when the Game Id or the server URL changed since the last request.
         public static void Update(SaiServer target)
         {
-            if (Key(target) != requestedKey) Send(target);
+            string endpoint = EnvLoader.GetEditorBaseUrl(target);
+            if (Key(target, endpoint) != requestedKey) Send(target, endpoint);
         }
 
         public static void Refresh(SaiServer target)
         {
-            Send(target);
+            Send(target, EnvLoader.GetEditorBaseUrl(target));
         }
 
+        // A small icon + mini label, so a status never takes more space than the field above it.
         public static void DrawStatus()
         {
-            if (!string.IsNullOrEmpty(Status))
-                EditorGUILayout.HelpBox(Status, StatusType);
+            if (string.IsNullOrEmpty(Status)) return;
+            Texture icon = StatusIconName(StatusType) is string name ? EditorGUIUtility.IconContent(name).image : null;
+            EditorGUILayout.LabelField(new GUIContent(Status, icon), EditorStyles.wordWrappedMiniLabel);
         }
 
-        private static string Key(SaiServer target) => target.BaseUrl + "|" + target.GameId;
+        private static string StatusIconName(MessageType type)
+        {
+            switch (type)
+            {
+                case MessageType.Info: return "console.infoicon.sml";
+                case MessageType.Warning: return "console.warnicon.sml";
+                case MessageType.Error: return "console.erroricon.sml";
+                default: return null;
+            }
+        }
+
+        private static string Key(SaiServer target, string endpoint) =>
+            endpoint + "|" + target.GameId + "|" +
+            (CanUseAccessToken(target, endpoint) ? target.CurrentUser?.id ?? "signed-in" : "signed-out");
+
+        private static bool CanUseAccessToken(SaiServer target, string endpoint) =>
+            endpoint == target.BaseUrl && target.HasValidAccessToken;
 
         private static void Cancel()
         {
@@ -74,12 +93,12 @@ namespace SaiGame.Services
             request = null;
         }
 
-        private static void Send(SaiServer target)
+        private static void Send(SaiServer target, string endpoint)
         {
             Cancel();
             server = target;
-            requestedKey = Key(target);
-            baseUrl = target.BaseUrl;
+            requestedKey = Key(target, endpoint);
+            baseUrl = endpoint;
             GameName = "";
             SteamAppId = 0;
             Loaded = false;
@@ -102,7 +121,7 @@ namespace SaiGame.Services
             request.SetRequestHeader(SaiServer.CLIENT_ID_HEADER, gameId);
             request.SetRequestHeader(SaiServer.CLIENT_VERSION_HEADER, SaiServer.CLIENT_NAME + "/" + SaiServer.PACKAGE_VERSION);
             // Lets a signed-in studio member read a game that is not public yet.
-            if (target.HasValidAccessToken) request.SetRequestHeader("Authorization", "Bearer " + target.AccessToken);
+            if (CanUseAccessToken(target, endpoint)) request.SetRequestHeader("Authorization", "Bearer " + target.AccessToken);
             request.SendWebRequest();
             if (target.ShowUrlRequest) Debug.Log($"[SaiServer] GET {url} (Inspector public game info lookup)");
             SetStatus("Loading public game info from " + baseUrl + "…", MessageType.Info);
@@ -145,7 +164,7 @@ namespace SaiGame.Services
             switch (code)
             {
                 case PublicInfoNotFound: return "No game with this Game Id on " + baseUrl + ". Check the Game Id and the server.";
-                case GameNotPublic: return "The game exists but is not public. Sign in with a studio member account in Play Mode to read its public info.";
+                case GameNotPublic: return "The game exists but is not public.\nSign in with a studio member account in Play Mode to read its public info.";
                 default: return "Public game info lookup failed on " + baseUrl + ": " + code;
             }
         }

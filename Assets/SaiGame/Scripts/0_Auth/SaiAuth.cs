@@ -73,6 +73,7 @@ namespace SaiGame.Services
         private LoginResponse pendingTwoFactorChallenge;
         private DateTime twoFactorExpiresAt;
         public bool RequiresTwoFactor => this.pendingTwoFactorChallenge != null;
+        internal bool IsRestoringSession { get; private set; }
 
         public void VerifyTwoFactor(string code, Action<LoginResponse> onSuccess = null, Action<string> onError = null)
         {
@@ -150,6 +151,7 @@ namespace SaiGame.Services
             // Always refresh on restore instead of reusing the saved access token: a session revoked
             // while the game was closed (Steam unlink, password or 2FA change) is caught here once.
             this.accessToken = string.Empty;
+            this.IsRestoringSession = true;
             this.RefreshAuthToken(
                 _ => this.LoadProfileAfterRestore(),
                 error =>
@@ -162,6 +164,7 @@ namespace SaiGame.Services
                             Debug.LogWarning("<color=#00FFFF>[SaiAuth] Saved session was revoked — session cleared, falling back to login.</color>");
                         this.ClearAuthData();
                     }
+                    this.IsRestoringSession = false;
                     this.OnLoginFailure?.Invoke(error);
                 });
 
@@ -171,14 +174,22 @@ namespace SaiGame.Services
         private void LoadProfileAfterRestore()
         {
             this.GetMyProfile(
-                user => this.OnLoginSuccess?.Invoke(new LoginResponse
+                user =>
                 {
-                    access_token = this.accessToken,
-                    refresh_token = this.refreshToken,
-                    expires_in = this.expiresIn,
-                    user = user
-                }),
-                error => this.OnLoginFailure?.Invoke(error));
+                    this.IsRestoringSession = false;
+                    this.OnLoginSuccess?.Invoke(new LoginResponse
+                    {
+                        access_token = this.accessToken,
+                        refresh_token = this.refreshToken,
+                        expires_in = this.expiresIn,
+                        user = user
+                    });
+                },
+                error =>
+                {
+                    this.IsRestoringSession = false;
+                    this.OnLoginFailure?.Invoke(error);
+                });
         }
 
         private double GetTokenRemainingSeconds()
@@ -375,12 +386,24 @@ namespace SaiGame.Services
             yield return this.AuthenticateCoroutine(endpoint, jsonData, username, password, onSuccess, onError);
         }
 
+        internal IEnumerator LoginWithGooglePlay(string jsonData, Action<LoginResponse> onSuccess, Action<string> onError)
+        {
+            return this.AuthenticateCoroutine(GooglePlayAutoLogin.LoginEndpoint, jsonData, null, null,
+                onSuccess, onError, isGooglePlay: true);
+        }
+
         private IEnumerator AuthenticateCoroutine(string endpoint, string jsonData, string username, string password,
-            Action<LoginResponse> onSuccess, Action<string> onError)
+            Action<LoginResponse> onSuccess, Action<string> onError, bool isGooglePlay = false)
         {
             yield return SaiServer.Instance.PostRequest(endpoint, jsonData,
                 response =>
                 {
+                    if (isGooglePlay && (this.IsAuthenticated || this.RequiresTwoFactor))
+                    {
+                        onError?.Invoke("GOOGLE_PLAY_LOGIN_SUPERSEDED");
+                        return;
+                    }
+
                     try
                     {
                         LoginResponse loginResponse = JsonUtility.FromJson<LoginResponse>(response);
@@ -391,11 +414,16 @@ namespace SaiGame.Services
                         {
                             this.pendingTwoFactorChallenge = loginResponse;
                             this.twoFactorExpiresAt = DateTime.UtcNow.AddSeconds(Math.Max(0, loginResponse.expires_in));
-                            this.username = username;
-                            this.password = password;
+                            if (!isGooglePlay)
+                            {
+                                this.username = username;
+                                this.password = password;
+                            }
                             loginError = "TWO_FACTOR_REQUIRED: Authenticator verification is required. Submit a 2FA code to complete login.";
                         }
-                        else if (loginResponse == null || string.IsNullOrWhiteSpace(loginResponse.access_token))
+                        else if (loginResponse == null || string.IsNullOrWhiteSpace(loginResponse.access_token) ||
+                                 (isGooglePlay && (string.IsNullOrWhiteSpace(loginResponse.refresh_token) ||
+                                                   loginResponse.expires_in <= 0 || string.IsNullOrWhiteSpace(loginResponse.user?.id))))
                         {
                             loginError = "Login failed: the server response did not include an access token.";
                         }
@@ -412,8 +440,11 @@ namespace SaiGame.Services
                         SaiServer.Instance.SetLoginData(loginResponse.access_token, loginResponse.refresh_token, loginResponse.expires_in, loginResponse.user);
                         this.pendingTwoFactorChallenge = null;
 
-                        this.username = username;
-                        this.password = password;
+                        if (!isGooglePlay)
+                        {
+                            this.username = username;
+                            this.password = password;
+                        }
 
                         OnLoginSuccess?.Invoke(loginResponse);
                         if (SaiServer.Instance != null && SaiServer.Instance.ShowCallbackLog)

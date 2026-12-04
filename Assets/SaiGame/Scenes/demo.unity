@@ -486,34 +486,14 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 0}
     m_Modifications:
-    - target: {fileID: 813458455079530658, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
-      propertyPath: autoLogin
-      value: 0
-      objectReference: {fileID: 0}
     - target: {fileID: 1488241406118161127, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: adsHolder
       value: 
       objectReference: {fileID: 842476723}
     - target: {fileID: 1488241406118161127, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
-      propertyPath: androidAppKey
-      value: 29c238d75
-      objectReference: {fileID: 0}
-    - target: {fileID: 1488241406118161127, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
-      propertyPath: ads.Array.size
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 1488241406118161127, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: 'ads.Array.data[0]'
       value: 
       objectReference: {fileID: 1954226231}
-    - target: {fileID: 5323172006139148077, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
-      propertyPath: endDate
-      value: 2026-11-29
-      objectReference: {fileID: 0}
-    - target: {fileID: 5323172006139148077, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
-      propertyPath: startDate
-      value: 2026-11-23
-      objectReference: {fileID: 0}
     - target: {fileID: 6971719431293405431, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: m_Name
       value: SaiServer
@@ -559,7 +539,15 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8686393883881292769, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
-      propertyPath: envOverrideCredentials
+      propertyPath: gameId
+      value: e9227183-63bd-4099-8a86-674edb48a56e
+      objectReference: {fileID: 0}
+    - target: {fileID: 8686393883881292769, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: envOverrideGameId
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8686393883881292769, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: envOverrideServerEndpoint
       value: 1
       objectReference: {fileID: 0}
     m_RemovedComponents: []

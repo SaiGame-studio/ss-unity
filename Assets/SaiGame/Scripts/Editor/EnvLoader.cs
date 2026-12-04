@@ -22,6 +22,11 @@ namespace SaiGame.Services
         public const string ENV_FILE_NAME = ".env";
         public const string BUILD_ENV_FILE_NAME = ".env.build";
 
+        private const double EndpointPreviewRefreshSeconds = 1;
+        private static double nextEndpointPreviewRefresh;
+        private static string editorEndpoint = "";
+        private static string editorGameId = "";
+
         public static string EnvFilePath => ProjectRootFile(ENV_FILE_NAME);
 
         public static string BuildEnvFilePath => ProjectRootFile(BUILD_ENV_FILE_NAME);
@@ -75,6 +80,98 @@ namespace SaiGame.Services
         public static bool EnvFileExists() => File.Exists(EnvFilePath);
 
         public static bool BuildEnvFileExists() => File.Exists(BuildEnvFilePath);
+
+        internal static string EditorEndpoint
+        {
+            get
+            {
+                RefreshEditorPreview();
+                return editorEndpoint;
+            }
+        }
+
+        internal static string EditorGameId
+        {
+            get
+            {
+                RefreshEditorPreview();
+                return editorGameId;
+            }
+        }
+
+        private static void RefreshEditorPreview()
+        {
+            double now = EditorApplication.timeSinceStartup;
+            if (now < nextEndpointPreviewRefresh) return;
+
+            nextEndpointPreviewRefresh = now + EndpointPreviewRefreshSeconds;
+            try
+            {
+                Dictionary<string, string> env = Load();
+                editorEndpoint = env.TryGetValue(KEY_SERVER_ENDPOINT, out string endpoint)
+                    ? endpoint.TrimEnd('/')
+                    : "";
+                editorGameId = env.TryGetValue(KEY_GAME_ID, out string gameId) ? gameId.Trim() : "";
+            }
+            catch (IOException)
+            {
+                // Retry on the next refresh if the file is being saved.
+            }
+            catch (System.UnauthorizedAccessException)
+            {
+                editorEndpoint = "";
+                editorGameId = "";
+            }
+        }
+
+        /// <summary>
+        /// In Edit Mode, writes .env GAME_ID into SaiServer's Game Id when "Load .env on Play" and
+        /// "Override game id" are on, so Inspector links and lookups use the Game Id Play Mode will use.
+        /// </summary>
+        internal static void SyncEditorGameId(SaiServer server)
+        {
+            if (server == null || Application.isPlaying || !EnvAutoLoader.LoadEnvOnPlay || !server.EnvOverrideGameId)
+                return;
+
+            string gameId = EditorGameId;
+            if (string.IsNullOrEmpty(gameId) || gameId == server.GameId) return;
+
+            SetSerializedGameId(server, gameId);
+        }
+
+        /// <summary>
+        /// Clears SaiServer's Game Id when it holds .env GAME_ID, after "Override game id" is turned off.
+        /// A Game Id typed by hand (different from .env) is kept.
+        /// </summary>
+        internal static void ClearEditorGameId(SaiServer server)
+        {
+            if (server == null || Application.isPlaying) return;
+
+            string gameId = EditorGameId;
+            if (string.IsNullOrEmpty(gameId) || gameId != server.GameId) return;
+
+            SetSerializedGameId(server, "");
+        }
+
+        private static void SetSerializedGameId(SaiServer server, string gameId)
+        {
+            var serverSO = new SerializedObject(server);
+            SerializedProperty gameIdProp = serverSO.FindProperty("gameId");
+            if (gameIdProp == null) return;
+            gameIdProp.stringValue = gameId;
+            serverSO.ApplyModifiedProperties();
+        }
+
+        internal static string GetEditorBaseUrl(SaiServer server)
+        {
+            if (!Application.isPlaying && EnvAutoLoader.LoadEnvOnPlay && server.EnvOverrideServerEndpoint)
+            {
+                string endpoint = EditorEndpoint;
+                if (!string.IsNullOrEmpty(endpoint)) return endpoint;
+            }
+
+            return server.BaseUrl;
+        }
 
         /// <summary>
         /// Applies GAME_ID to SaiServer and USERNAME / PASSWORD to SaiAuth.
