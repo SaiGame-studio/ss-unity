@@ -8,10 +8,9 @@ using UnityEngine.Networking;
 namespace SaiGame.Services
 {
     /// <summary>
-    /// Creates and updates entity pools, with their entries, of the .env GAME_ID with USERNAME and PASSWORD
-    /// from the project's .env file. The studio token lives in StudioSession and is shared with
-    /// ItemDefinitionWriter and EntityDefinitionWriter, so a login or logout from any of them applies to all.
-    /// Works in Edit mode and Play mode inside the Unity Editor; a built player gets an error instead.
+    /// Creates and updates entity pools, with their entries, of the SaiServer game.
+    /// Uses the SaiAuth login through StudioSession: enter Play mode and log in with SaiAuth first.
+    /// Works only inside the Unity Editor; a built player gets an error instead.
     /// </summary>
     public class EntityPoolWriter : SaiBehaviour
     {
@@ -23,35 +22,17 @@ namespace SaiGame.Services
         [Tooltip("ID returned by Create. Update sends to this ID.")]
         [SerializeField] private string testPoolUuid = "";
 
-        /// <summary>GAME_ID from .env, or empty: the game that pools are created and updated in.</summary>
-        public string EnvGameId => StudioSession.EnvGameId;
+        /// <summary>The SaiServer game ID in Play mode, or empty: the game that pools are created and updated in.</summary>
+        public string GameId => StudioSession.GameId;
         public bool HasGameId => StudioSession.HasGameId;
-        /// <summary>USERNAME from .env, or empty.</summary>
-        public string EnvUsername => StudioSession.EnvUsername;
-        public bool HasUsername => StudioSession.HasUsername;
-        public bool HasPassword => StudioSession.HasPassword;
-        /// <summary>True when a studio token exists for the USERNAME currently in .env.</summary>
-        public bool HasStudioToken => StudioSession.HasStudioToken;
-        /// <summary>True once the studio token's permissions on this game were read from the server.</summary>
+        /// <summary>True in Play mode once SaiAuth is logged in.</summary>
+        public bool IsLoggedIn => StudioSession.IsLoggedIn;
+        /// <summary>True once the SaiAuth user's permissions on this game were read from the server.</summary>
         public bool PermissionsChecked => StudioSession.PermissionsChecked;
         /// <summary>entity:manage on this game (create and update). False until PermissionsChecked.</summary>
         public bool CanManage => StudioSession.HasPermission(PERMISSION_MANAGE);
-        /// <summary>True when the studio sign-in waits for an authenticator code. Call VerifyTwoFactor.</summary>
-        public bool IsTwoFactorPending => StudioSession.IsTwoFactorPending;
         public EntityPoolInput TestInput => this.testInput;
         public string TestPoolUuid => this.testPoolUuid;
-
-        /// <summary>Signs the .env USERNAME and PASSWORD in as a studio client. Create and UpdateById do this on their own when needed.</summary>
-        public void Login(Action onSuccess, Action onTwoFactorRequired, Action<string> onError)
-        {
-            StudioSession.Login(onSuccess, onTwoFactorRequired, onError);
-        }
-
-        /// <summary>Completes a studio sign-in that needs an authenticator code.</summary>
-        public void VerifyTwoFactor(string code, Action onSuccess, Action<string> onError)
-        {
-            StudioSession.VerifyTwoFactor(code, onSuccess, onError);
-        }
 
         /// <summary>
         /// POST /api/v1/games/{game_id}/entity-pools, then PATCH for metadata and is_active when they are set.
@@ -149,12 +130,6 @@ namespace SaiGame.Services
 #else
             onError?.Invoke(StudioSession.EDITOR_ONLY_ERROR);
 #endif
-        }
-
-        /// <summary>Forgets the shared studio token kept in memory (also signs the other definition writers out).</summary>
-        public void Logout()
-        {
-            StudioSession.Logout();
         }
 
 #if UNITY_EDITOR
@@ -256,7 +231,7 @@ namespace SaiGame.Services
         /// <summary>GET /api/v1/games/{game_id}/entity-pools lists every pool of the game; finds the one with poolKey, then reads it with its entries.</summary>
         private async Task<(EntityPoolData, string)> FindByKeyAsync(string poolKey)
         {
-            string gameId = this.EnvGameId;
+            string gameId = this.GameId;
             (StudioSession.HttpResult result, string error) =
                 await StudioSession.SendAuthorizedAsync("GET", $"/api/v1/games/{gameId}/entity-pools", null);
             if (error != null)
@@ -373,13 +348,11 @@ namespace SaiGame.Services
         /// <summary>Returns an error when the call cannot start.</summary>
         private string CheckReady(bool isWrite, EntityPoolInput input, out string gameId)
         {
-            gameId = this.EnvGameId;
+            gameId = this.GameId;
             if (isWrite && input == null)
                 return "Entity pool input is required.";
             if (SaiServer.Instance == null)
                 return "SaiServer not found in the open scene.";
-            if (string.IsNullOrEmpty(gameId))
-                return "Set GAME_ID in .env first.";
             return null;
         }
 

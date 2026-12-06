@@ -10,95 +10,46 @@ using UnityEngine.Networking;
 namespace SaiGame.Services
 {
     /// <summary>
-    /// Studio sign-in shared by the writers (ItemDefinitionWriter, EntityDefinitionWriter, EntityPoolWriter).
-    /// Signs the .env USERNAME and PASSWORD in as a studio client and keeps the studio token in memory only,
-    /// so a login, 2FA verify or logout from any writer applies to all of them. SaiAuth is not used.
-    /// Works in Edit mode and Play mode inside the Unity Editor; a built player gets an error instead.
+    /// Authorized requests shared by the writers (ItemDefinitionWriter, EntityDefinitionWriter, EntityPoolWriter).
+    /// Uses the access token of the SaiAuth login on SaiServer, so the writers work only in Play mode after
+    /// logging in with SaiAuth, on the SaiServer game. The writers have no login of their own.
+    /// Works only inside the Unity Editor; a built player gets an error instead.
     /// </summary>
     public static class StudioSession
     {
-        public const string STUDIO_CLIENT_ID = "sai-server";
         public const string EDITOR_ONLY_ERROR = "Definition writers work only in the Unity Editor.";
-        private const string TWO_FACTOR_REQUIRED = "TWO_FACTOR_REQUIRED";
+        public const string NOT_PLAYING_ERROR = "Enter Play mode and log in with SaiAuth first.";
+        public const string NOT_LOGGED_IN_ERROR = "Log in with SaiAuth first.";
+        public const string TWO_FACTOR_PENDING_ERROR = "Enter the SaiAuth 2FA code first: studio members with 2FA must verify it to sign in to the game.";
         private const int REQUEST_TIMEOUT_SECONDS = 30;
         private const int MAX_RATE_LIMIT_RETRIES = 5;
 
-        /// <summary>Edit mode only: resolves the server URL the way Play mode will (.env included). Set by the editor.</summary>
-        public static Func<SaiServer, string> EditModeBaseUrlResolver;
-        /// <summary>Read GAME_ID / USERNAME / PASSWORD from .env. Set by the editor.</summary>
-        public static Func<string> EnvGameIdReader;
-        public static Func<string> EnvUsernameReader;
-        public static Func<string> EnvPasswordReader;
-
-        /// <summary>Raised when the token, the pending 2FA state or the permissions change.</summary>
+        /// <summary>Raised when the permissions change.</summary>
         public static event Action Changed;
 
-        private static string accessToken = "";
-        private static string username = "";
-        private static string pendingChallengeToken = "";
         private static bool permissionsChecked;
-        private static string permissionsGameId = "";
+        private static string permissionsKey = "";
         private static readonly HashSet<string> permissions = new HashSet<string>();
-#if UNITY_EDITOR
-        private static string refreshToken = "";
-        private static string pendingUserId = "";
-        private static string pendingUsername = "";
-#endif
 
-        /// <summary>GAME_ID from .env, or empty.</summary>
-        public static string EnvGameId => EnvGameIdReader?.Invoke() ?? "";
-        public static bool HasGameId => !string.IsNullOrEmpty(EnvGameId);
-        /// <summary>USERNAME from .env, or empty.</summary>
-        public static string EnvUsername => EnvUsernameReader?.Invoke() ?? "";
-        public static bool HasUsername => !string.IsNullOrEmpty(EnvUsername);
-        public static bool HasPassword => !string.IsNullOrEmpty(EnvPasswordReader?.Invoke());
-        /// <summary>True when a studio token exists for the USERNAME currently in .env.</summary>
-        public static bool HasStudioToken => !string.IsNullOrEmpty(accessToken) && EnvUsername == username;
-        /// <summary>True once the studio token's permissions on the .env game were read from the server.</summary>
-        public static bool PermissionsChecked => HasStudioToken && permissionsChecked && permissionsGameId == EnvGameId;
-        /// <summary>True when the studio sign-in waits for an authenticator code. Call VerifyTwoFactor.</summary>
-        public static bool IsTwoFactorPending => !string.IsNullOrEmpty(pendingChallengeToken);
+        /// <summary>The SaiServer game ID in Play mode, or empty: the game that definitions are written to.</summary>
+        public static string GameId => Application.isPlaying && SaiServer.Instance != null ? SaiServer.Instance.GameId : "";
+        public static bool HasGameId => !string.IsNullOrEmpty(GameId);
+        /// <summary>True in Play mode once SaiAuth is logged in.</summary>
+        public static bool IsLoggedIn => Application.isPlaying && SaiServer.Instance != null && SaiServer.Instance.IsAuthenticated;
+        /// <summary>True once the SaiAuth user's permissions on the SaiServer game were read from the server.</summary>
+        public static bool PermissionsChecked => IsLoggedIn && permissionsChecked && permissionsKey == CurrentPermissionsKey();
 
-        /// <summary>True when the permission was granted on the .env game. False until PermissionsChecked.</summary>
+        /// <summary>True when the permission was granted on the SaiServer game. False until PermissionsChecked.</summary>
         public static bool HasPermission(string permission)
         {
             return PermissionsChecked && permissions.Contains(permission);
         }
 
-        /// <summary>Signs the .env USERNAME and PASSWORD in as a studio client.</summary>
-        public static void Login(Action onSuccess, Action onTwoFactorRequired, Action<string> onError)
+        /// <summary>Permissions belong to one user on one game.</summary>
+        private static string CurrentPermissionsKey()
         {
-#if UNITY_EDITOR
-            _ = LoginAndReport(onSuccess, onTwoFactorRequired, onError);
-#else
-            onError?.Invoke(EDITOR_ONLY_ERROR);
-#endif
-        }
-
-        /// <summary>Completes a studio sign-in that needs an authenticator code.</summary>
-        public static void VerifyTwoFactor(string code, Action onSuccess, Action<string> onError)
-        {
-#if UNITY_EDITOR
-            _ = VerifyTwoFactorAndReport(code, onSuccess, onError);
-#else
-            onError?.Invoke(EDITOR_ONLY_ERROR);
-#endif
-        }
-
-        /// <summary>Forgets the studio token kept in memory.</summary>
-        public static void Logout()
-        {
-            accessToken = "";
-            username = "";
-            pendingChallengeToken = "";
-            permissionsChecked = false;
-            permissions.Clear();
-#if UNITY_EDITOR
-            refreshToken = "";
-            pendingUserId = "";
-            pendingUsername = "";
-#endif
-            Changed?.Invoke();
+            UserData user = SaiServer.Instance != null && SaiServer.Instance.SaiAuth != null ? SaiServer.Instance.SaiAuth.CurrentUser : null;
+            return user == null ? "" : $"{user.id}/{GameId}";
         }
 
 #if UNITY_EDITOR
@@ -111,31 +62,27 @@ namespace SaiGame.Services
         }
 
         /// <summary>
-        /// Signs in when needed, reads permissions for the .env game, then sends an authorized request.
+        /// Reads permissions for the SaiServer game when needed, then sends a request with the SaiAuth access token.
         /// When requiredPermission is set and the permissions are known, a missing permission returns an error without a call.
-        /// Retries on 429 and refreshes or signs in again once on 401. Returns the result, or an error.
+        /// Retries on 429. Returns the result, or an error.
         /// </summary>
         public static async Task<(HttpResult, string)> SendAuthorizedAsync(string method, string endpoint, string body, string requiredPermission = null)
         {
-            if (!HasStudioToken)
-            {
-                string loginError = await LoginAsync();
-                if (loginError != null)
-                    return (default, loginError);
-            }
+            string stateError = CheckState();
+            if (stateError != null)
+                return (default, stateError);
 
-            if (permissionsGameId != EnvGameId)
+            if (permissionsKey != CurrentPermissionsKey())
                 await LoadPermissionsAsync();
 
             if (!string.IsNullOrEmpty(requiredPermission) && PermissionsChecked && !permissions.Contains(requiredPermission))
                 return (default, $"No permission: this account does not have {requiredPermission} on this game.");
 
             HttpResult result;
-            bool refreshed = false;
             int rateLimitRetries = 0;
             while (true)
             {
-                result = await SendAsync(method, endpoint, body, true);
+                result = await SendAsync(method, endpoint, body);
 
                 if (result.Status == 429 && rateLimitRetries < MAX_RATE_LIMIT_RETRIES)
                 {
@@ -144,100 +91,25 @@ namespace SaiGame.Services
                     continue;
                 }
 
-                if (result.Status == 401 && !refreshed)
-                {
-                    refreshed = true;
-                    if (await RefreshAsync() || await LoginAsync() == null)
-                        continue;
-                }
-
                 break;
             }
 
             return IsSuccess(result) ? (result, null) : (result, DescribeError(result));
         }
 
-        private static async Task LoginAndReport(Action onSuccess, Action onTwoFactorRequired, Action<string> onError)
+        /// <summary>Returns an error when the writers cannot send yet, or null.</summary>
+        private static string CheckState()
         {
-            string error = await LoginAsync();
-            if (error == null)
-                onSuccess?.Invoke();
-            else if (IsTwoFactorPending)
-                onTwoFactorRequired?.Invoke();
-            else
-                onError?.Invoke(error);
-        }
-
-        private static async Task VerifyTwoFactorAndReport(string code, Action onSuccess, Action<string> onError)
-        {
-            string error = await VerifyTwoFactorAsync(code);
-            if (error == null)
-                onSuccess?.Invoke();
-            else
-                onError?.Invoke(error);
-        }
-
-        private static async Task<string> LoginAsync()
-        {
-            Logout();
+            if (!Application.isPlaying)
+                return NOT_PLAYING_ERROR;
             if (SaiServer.Instance == null)
                 return "SaiServer not found in the open scene.";
-            if (!HasUsername || !HasPassword)
-                return "Set USERNAME and PASSWORD in .env first.";
-
-            string user = EnvUsername;
-            string body = JsonUtility.ToJson(new LoginRequest { username = user, password = EnvPasswordReader() });
-            HttpResult result = await SendAsync("POST", "/api/v1/auth/login", body, false);
-            if (!IsSuccess(result))
-                return "Login failed. " + DescribeError(result);
-
-            LoginResponse response = JsonUtility.FromJson<LoginResponse>(result.Body);
-            if (response != null && (response.message_code == TWO_FACTOR_REQUIRED || !string.IsNullOrEmpty(response.challenge_token)))
-            {
-                pendingUserId = response.user_id;
-                pendingChallengeToken = response.challenge_token;
-                pendingUsername = user;
-                Changed?.Invoke();
-                return $"{TWO_FACTOR_REQUIRED}: call VerifyTwoFactor(code), then call this again.";
-            }
-
-            return await FinishLoginAsync(response, user);
-        }
-
-        private static async Task<string> VerifyTwoFactorAsync(string code)
-        {
-            if (!IsTwoFactorPending)
-                return "No two-factor login is pending.";
-            if (string.IsNullOrWhiteSpace(code))
-                return "Authenticator code is required.";
-
-            string body = JsonUtility.ToJson(new TwoFactorLoginRequest
-            {
-                user_id = pendingUserId,
-                challenge_token = pendingChallengeToken,
-                code = code.Trim(),
-            });
-            HttpResult result = await SendAsync("POST", "/api/v1/auth/2fa/verify", body, false);
-            if (!IsSuccess(result))
-                return DescribeError(result);
-
-            string user = pendingUsername;
-            pendingUserId = "";
-            pendingChallengeToken = "";
-            pendingUsername = "";
-            return await FinishLoginAsync(JsonUtility.FromJson<LoginResponse>(result.Body), user);
-        }
-
-        /// <summary>Keeps the studio tokens in memory and reads their permissions. Returns an error, or null on success.</summary>
-        private static async Task<string> FinishLoginAsync(LoginResponse response, string user)
-        {
-            if (response == null || string.IsNullOrEmpty(response.access_token))
-                return "Login response has no access token.";
-
-            accessToken = response.access_token;
-            refreshToken = response.refresh_token ?? "";
-            username = user;
-            await LoadPermissionsAsync();
+            if (!HasGameId)
+                return "Set the game ID on SaiServer first.";
+            if (!IsLoggedIn)
+                return SaiServer.Instance.SaiAuth != null && SaiServer.Instance.SaiAuth.RequiresTwoFactor
+                    ? TWO_FACTOR_PENDING_ERROR
+                    : NOT_LOGGED_IN_ERROR;
             return null;
         }
 
@@ -249,16 +121,9 @@ namespace SaiGame.Services
         {
             permissionsChecked = false;
             permissions.Clear();
+            permissionsKey = CurrentPermissionsKey();
 
-            string gameId = EnvGameId;
-            permissionsGameId = gameId;
-            if (string.IsNullOrEmpty(gameId))
-            {
-                Changed?.Invoke();
-                return;
-            }
-
-            HttpResult result = await SendAsync("GET", $"/api/v1/games/{gameId}/permissions/me", null, true);
+            HttpResult result = await SendAsync("GET", $"/api/v1/games/{GameId}/permissions/me", null);
             if (result.Status == 403)
                 permissionsChecked = true;
             else if (IsSuccess(result))
@@ -280,26 +145,10 @@ namespace SaiGame.Services
             Changed?.Invoke();
         }
 
-        private static async Task<bool> RefreshAsync()
+        private static async Task<HttpResult> SendAsync(string method, string endpoint, string body)
         {
-            if (string.IsNullOrEmpty(refreshToken))
-                return false;
-
-            string body = JsonUtility.ToJson(new RefreshTokenRequest { refresh_token = refreshToken });
-            HttpResult result = await SendAsync("POST", "/api/v1/auth/refresh", body, false);
-            LoginResponse response = IsSuccess(result) ? JsonUtility.FromJson<LoginResponse>(result.Body) : null;
-            if (response == null || string.IsNullOrEmpty(response.access_token))
-                return false;
-
-            accessToken = response.access_token;
-            if (!string.IsNullOrEmpty(response.refresh_token))
-                refreshToken = response.refresh_token;
-            return true;
-        }
-
-        private static async Task<HttpResult> SendAsync(string method, string endpoint, string body, bool authorized)
-        {
-            string url = ResolveBaseUrl(SaiServer.Instance) + endpoint;
+            SaiServer server = SaiServer.Instance;
+            string url = server.BaseUrl + endpoint;
 
             using (UnityWebRequest request = new UnityWebRequest(url, method))
             {
@@ -311,10 +160,9 @@ namespace SaiGame.Services
                     request.certificateHandler = new AllowAllCertificateHandler();
 
                 request.SetRequestHeader("Content-Type", "application/json");
-                request.SetRequestHeader(SaiServer.CLIENT_ID_HEADER, STUDIO_CLIENT_ID);
+                request.SetRequestHeader(SaiServer.CLIENT_ID_HEADER, server.GameId);
                 request.SetRequestHeader(SaiServer.CLIENT_VERSION_HEADER, $"{SaiServer.CLIENT_NAME}/{SaiServer.PACKAGE_VERSION}");
-                if (authorized)
-                    request.SetRequestHeader("Authorization", $"Bearer {accessToken}");
+                request.SetRequestHeader("Authorization", $"Bearer {server.AccessToken}");
 
                 TaskCompletionSource<bool> done = new TaskCompletionSource<bool>();
                 request.SendWebRequest().completed += _ => done.TrySetResult(true);
@@ -330,13 +178,6 @@ namespace SaiGame.Services
                     NetworkError = networkFailed ? request.error : null,
                 };
             }
-        }
-
-        private static string ResolveBaseUrl(SaiServer server)
-        {
-            if (!Application.isPlaying && EditModeBaseUrlResolver != null)
-                return EditModeBaseUrlResolver(server);
-            return server.BaseUrl;
         }
 
         private static bool IsSuccess(HttpResult result)

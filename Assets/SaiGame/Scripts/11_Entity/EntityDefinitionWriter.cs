@@ -7,10 +7,9 @@ using UnityEngine.Networking;
 namespace SaiGame.Services
 {
     /// <summary>
-    /// Creates and updates entity definitions of the .env GAME_ID with USERNAME and PASSWORD from the project's .env file.
-    /// The entity APIs need a studio session; the studio token lives in StudioSession and is shared with
-    /// ItemDefinitionWriter, so a login or logout from either one applies to both. SaiAuth is not used.
-    /// Works in Edit mode and Play mode inside the Unity Editor; a built player gets an error instead.
+    /// Creates and updates entity definitions of the SaiServer game.
+    /// Uses the SaiAuth login through StudioSession: enter Play mode and log in with SaiAuth first.
+    /// Works only inside the Unity Editor; a built player gets an error instead.
     /// </summary>
     public class EntityDefinitionWriter : SaiBehaviour
     {
@@ -21,35 +20,17 @@ namespace SaiGame.Services
         [Tooltip("ID returned by Create. Update sends to this ID.")]
         [SerializeField] private string testEntityDefUuid = "";
 
-        /// <summary>GAME_ID from .env, or empty: the game that entities are created and updated in.</summary>
-        public string EnvGameId => StudioSession.EnvGameId;
+        /// <summary>The SaiServer game ID in Play mode, or empty: the game that entities are created and updated in.</summary>
+        public string GameId => StudioSession.GameId;
         public bool HasGameId => StudioSession.HasGameId;
-        /// <summary>USERNAME from .env, or empty.</summary>
-        public string EnvUsername => StudioSession.EnvUsername;
-        public bool HasUsername => StudioSession.HasUsername;
-        public bool HasPassword => StudioSession.HasPassword;
-        /// <summary>True when a studio token exists for the USERNAME currently in .env.</summary>
-        public bool HasStudioToken => StudioSession.HasStudioToken;
-        /// <summary>True once the studio token's permissions on this game were read from the server.</summary>
+        /// <summary>True in Play mode once SaiAuth is logged in.</summary>
+        public bool IsLoggedIn => StudioSession.IsLoggedIn;
+        /// <summary>True once the SaiAuth user's permissions on this game were read from the server.</summary>
         public bool PermissionsChecked => StudioSession.PermissionsChecked;
         /// <summary>entity:manage on this game (create and update). False until PermissionsChecked.</summary>
         public bool CanManage => StudioSession.HasPermission(PERMISSION_MANAGE);
-        /// <summary>True when the studio sign-in waits for an authenticator code. Call VerifyTwoFactor.</summary>
-        public bool IsTwoFactorPending => StudioSession.IsTwoFactorPending;
         public EntityDefinitionInput TestInput => this.testInput;
         public string TestEntityDefUuid => this.testEntityDefUuid;
-
-        /// <summary>Signs the .env USERNAME and PASSWORD in as a studio client. Create and UpdateById do this on their own when needed.</summary>
-        public void Login(Action onSuccess, Action onTwoFactorRequired, Action<string> onError)
-        {
-            StudioSession.Login(onSuccess, onTwoFactorRequired, onError);
-        }
-
-        /// <summary>Completes a studio sign-in that needs an authenticator code.</summary>
-        public void VerifyTwoFactor(string code, Action onSuccess, Action<string> onError)
-        {
-            StudioSession.VerifyTwoFactor(code, onSuccess, onError);
-        }
 
         /// <summary>POST /api/v1/games/{game_id}/entity-definitions. Save the returned id to update this entity later.</summary>
         public void Create(EntityDefinitionInput input, Action<EntityDefinitionData> onSuccess, Action<string> onError)
@@ -91,12 +72,6 @@ namespace SaiGame.Services
 #endif
         }
 
-        /// <summary>Forgets the shared studio token kept in memory (also signs ItemDefinitionWriter out).</summary>
-        public void Logout()
-        {
-            StudioSession.Logout();
-        }
-
 #if UNITY_EDITOR
         private async Task SendEntityAndReport(string method, string entityDefUuid, EntityDefinitionInput input, Action<EntityDefinitionData> onSuccess, Action<string> onError)
         {
@@ -125,9 +100,7 @@ namespace SaiGame.Services
             if (SaiServer.Instance == null)
                 return (null, "SaiServer not found in the open scene.");
 
-            string gameId = this.EnvGameId;
-            if (string.IsNullOrEmpty(gameId))
-                return (null, "Set GAME_ID in .env first.");
+            string gameId = this.GameId;
 
             string body = null;
             try

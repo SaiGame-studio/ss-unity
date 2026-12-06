@@ -5,14 +5,17 @@ using UnityEngine;
 
 namespace SaiGame.Services
 {
-    [CustomEditor(typeof(LuaScriptManager))]
-    public class LuaScriptManagerEditor : Editor
+    [CustomEditor(typeof(LuaScriptWriter))]
+    public class LuaScriptWriterEditor : Editor
     {
         private const string DEFAULT_CUSTOM_SCRIPT_NAME = "";
         private const string LEGACY_BATTLE_TURN_SCRIPT_NAME = "battle_turn";
         private const string LEGACY_BATTLE_DEBUG_TURN_SCRIPT_NAME = "battle_debug_turn";
+        private const string LUA_SKILL_GUIDE_URL = "https://server.saigame.studio/tutorials/lua-guides/install-lua-skill";
+        private const float GUIDE_BUTTON_WIDTH = 150f;
+        private static readonly Color GUIDE_COLOR = new Color(0.55f, 0.75f, 1f);
 
-        private LuaScriptManager luaScriptManager;
+        private LuaScriptWriter luaScriptWriter;
         private SerializedProperty battleStartScriptName;
         private SerializedProperty customScriptName;
         private SerializedProperty battleEndScriptName;
@@ -21,7 +24,7 @@ namespace SaiGame.Services
 
         private void OnEnable()
         {
-            this.luaScriptManager = (LuaScriptManager)this.target;
+            this.luaScriptWriter = (LuaScriptWriter)this.target;
             this.battleStartScriptName = this.serializedObject.FindProperty("battleStartScriptName");
             this.customScriptName = this.serializedObject.FindProperty("customScriptName");
             this.battleEndScriptName = this.serializedObject.FindProperty("battleEndScriptName");
@@ -45,7 +48,12 @@ namespace SaiGame.Services
 
             this.customScriptName.stringValue = DEFAULT_CUSTOM_SCRIPT_NAME;
             this.serializedObject.ApplyModifiedProperties();
-            EditorUtility.SetDirty(this.luaScriptManager);
+            EditorUtility.SetDirty(this.luaScriptWriter);
+        }
+
+        public override bool RequiresConstantRepaint()
+        {
+            return Application.isPlaying;
         }
 
         public override void OnInspectorGUI()
@@ -57,11 +65,22 @@ namespace SaiGame.Services
                 EditorGUILayout.PropertyField(this.serializedObject.FindProperty("m_Script"));
             }
 
+            // Script calls use the SaiAuth login: enter Play mode, then log in with SaiAuth.
             EditorGUILayout.Space(10);
+            EditorGUILayout.LabelField("Login Require", EditorStyles.boldLabel);
+            SaiAuthEditorLink.DrawLoginStatus();
+
+            EditorGUILayout.Space(10);
+            EditorGUILayout.BeginHorizontal();
             EditorGUILayout.LabelField("Lua Script Actions", EditorStyles.boldLabel);
-            EditorGUILayout.HelpBox(
-                "To help an AI agent write ss-go Lua scripts correctly, extract ss-go-lua-ai-contract-pack-vX.X.X into the project root folder so the agent can read the Lua contract, prompt, Lua language settings, and API stubs.",
-                MessageType.Info);
+            GUI.backgroundColor = GUIDE_COLOR;
+            if (GUILayout.Button(new GUIContent("Install Lua skill guide", "How to install the ss-go-lua skill for AI agents."),
+                    GUILayout.Width(GUIDE_BUTTON_WIDTH)))
+            {
+                Application.OpenURL(LUA_SKILL_GUIDE_URL);
+            }
+            GUI.backgroundColor = Color.white;
+            EditorGUILayout.EndHorizontal();
 
             EditorGUILayout.PropertyField(this.battleStartScriptName, new GUIContent("Battle Start Script File Name"));
 
@@ -321,7 +340,7 @@ namespace SaiGame.Services
                 return LocalModifiedState.NotApplicable;
             }
 
-            string fullPath = Path.GetFullPath($"{LuaScriptManager.SCRIPT_FOLDER_ASSET_PATH}/{fileNameValue}");
+            string fullPath = Path.GetFullPath($"{LuaScriptWriter.SCRIPT_FOLDER_ASSET_PATH}/{fileNameValue}");
             if (!File.Exists(fullPath))
             {
                 return LocalModifiedState.NotApplicable;
@@ -352,7 +371,7 @@ namespace SaiGame.Services
 
         private void DrawLocalScriptSize(string fileNameValue)
         {
-            string fullPath = Path.GetFullPath($"{LuaScriptManager.SCRIPT_FOLDER_ASSET_PATH}/{fileNameValue}");
+            string fullPath = Path.GetFullPath($"{LuaScriptWriter.SCRIPT_FOLDER_ASSET_PATH}/{fileNameValue}");
             if (!File.Exists(fullPath))
             {
                 return;
@@ -383,7 +402,7 @@ namespace SaiGame.Services
 
         private void CreateScriptApi(int index, string fileName)
         {
-            this.luaScriptManager.CreateScriptAtIndex(
+            this.luaScriptWriter.CreateScriptAtIndex(
                 index,
                 response => this.HandleScriptApiSuccess("Create Script", fileName),
                 error => this.HandleScriptApiError("Create Script", error));
@@ -391,7 +410,7 @@ namespace SaiGame.Services
 
         private void DownloadScript(int index, string fileName)
         {
-            this.luaScriptManager.DownloadScriptAtIndex(
+            this.luaScriptWriter.DownloadScriptAtIndex(
                 index,
                 response =>
                 {
@@ -403,7 +422,7 @@ namespace SaiGame.Services
 
         private void UpdateScriptApi(int index, string fileName)
         {
-            this.luaScriptManager.UpdateScriptAtIndex(
+            this.luaScriptWriter.UpdateScriptAtIndex(
                 index,
                 response => this.HandleScriptApiSuccess("Update Script", fileName),
                 error => this.HandleScriptApiError("Update Script", error));
@@ -411,7 +430,7 @@ namespace SaiGame.Services
 
         private void UpdateScriptFlagsApi(int index, string fileName)
         {
-            this.luaScriptManager.UpdateScriptFlagsAtIndex(
+            this.luaScriptWriter.UpdateScriptFlagsAtIndex(
                 index,
                 response => this.HandleScriptApiSuccess("Update Script Flags", fileName),
                 error => this.HandleScriptApiError("Update Script Flags", error));
@@ -430,7 +449,7 @@ namespace SaiGame.Services
                 return;
             }
 
-            this.luaScriptManager.DeleteScriptAtIndex(
+            this.luaScriptWriter.DeleteScriptAtIndex(
                 index,
                 response => this.HandleScriptApiSuccess("Delete Script", fileName),
                 error => this.HandleScriptApiError("Delete Script", error));
@@ -438,7 +457,7 @@ namespace SaiGame.Services
 
         private void HandleScriptApiSuccess(string title, string fileName)
         {
-            EditorUtility.SetDirty(this.luaScriptManager);
+            EditorUtility.SetDirty(this.luaScriptWriter);
             this.serializedObject.Update();
             this.Repaint();
         }
@@ -450,7 +469,7 @@ namespace SaiGame.Services
 
         private void LoadScripts()
         {
-            this.luaScriptManager.LoadScripts(
+            this.luaScriptWriter.LoadScripts(
                 response => this.HandleLoadScriptsComplete(),
                 error =>
                 {
@@ -461,7 +480,7 @@ namespace SaiGame.Services
 
         private void HandleLoadScriptsComplete()
         {
-            EditorUtility.SetDirty(this.luaScriptManager);
+            EditorUtility.SetDirty(this.luaScriptWriter);
             this.serializedObject.Update();
             this.Repaint();
         }
@@ -490,7 +509,7 @@ namespace SaiGame.Services
 
         private string GetScriptAssetPath(string scriptName)
         {
-            return $"{LuaScriptManager.SCRIPT_FOLDER_ASSET_PATH}/{scriptName}.lua";
+            return $"{LuaScriptWriter.SCRIPT_FOLDER_ASSET_PATH}/{scriptName}.lua";
         }
 
         private string NormalizeScriptName(string scriptName)
@@ -844,7 +863,7 @@ namespace SaiGame.Services
 
         private void EnsureScriptFolder()
         {
-            if (AssetDatabase.IsValidFolder(LuaScriptManager.SCRIPT_FOLDER_ASSET_PATH))
+            if (AssetDatabase.IsValidFolder(LuaScriptWriter.SCRIPT_FOLDER_ASSET_PATH))
             {
                 return;
             }

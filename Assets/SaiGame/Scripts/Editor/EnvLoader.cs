@@ -140,20 +140,6 @@ namespace SaiGame.Services
                    server.EnvOverrideCredentials && EnvFileExists();
         }
 
-        /// <summary>USERNAME from .env, or empty. Ignores the override settings.</summary>
-        internal static string ReadUsername()
-        {
-            RefreshEditorPreview();
-            return editorUsername ?? "";
-        }
-
-        /// <summary>PASSWORD from .env, or empty. Ignores the override settings.</summary>
-        internal static string ReadPassword()
-        {
-            RefreshEditorPreview();
-            return editorPassword ?? "";
-        }
-
         /// <summary>.env USERNAME when <see cref="UsesEditorCredentials"/> is true; null otherwise.</summary>
         internal static string GetEditorUsername(SaiServer server)
         {

@@ -16,14 +16,12 @@ namespace SaiGame.Services
         private const string MISSING_MARK = "<color=#E05050>✘</color>";
 
         private static readonly Color GuideColor = new Color(0.55f, 0.75f, 1f);
-        private static readonly Color NeutralColor = new Color(0.8f, 0.8f, 0.8f);
         private static readonly Color ConfirmColor = new Color(0.45f, 0.9f, 0.5f);
         private static readonly Color DangerColor = new Color(1f, 0.5f, 0.5f);
         private static readonly Color ReadColor = new Color(0.45f, 0.85f, 1f);
         private static readonly Color UpdateColor = new Color(1f, 0.8f, 0.35f);
         private static readonly Color TestDataColor = new Color(0.8f, 0.6f, 1f);
 
-        private static string twoFactorCode = "";
         private static string lastResult = "";
         private static MessageType lastResultType = MessageType.None;
         private static bool lastResultSuccess;
@@ -40,6 +38,12 @@ namespace SaiGame.Services
             StudioSession.Changed -= this.Repaint;
         }
 
+        /// <summary>Repaints in Play mode so the SaiAuth login state shows as soon as it changes.</summary>
+        public override bool RequiresConstantRepaint()
+        {
+            return Application.isPlaying;
+        }
+
         public override void OnInspectorGUI()
         {
             this.serializedObject.Update();
@@ -52,7 +56,7 @@ namespace SaiGame.Services
             EditorGUILayout.EndHorizontal();
             EditorGUILayout.Space();
 
-            this.DrawLogin(writer);
+            DrawLogin(writer);
             EditorGUILayout.Space();
             this.DrawTestItem(writer);
 
@@ -72,60 +76,15 @@ namespace SaiGame.Services
             this.serializedObject.ApplyModifiedProperties();
         }
 
-        private void DrawLogin(ItemDefinitionWriter writer)
+        /// <summary>The writer uses the SaiAuth login: enter Play mode, then log in with SaiAuth.</summary>
+        private static void DrawLogin(ItemDefinitionWriter writer)
         {
-            EditorGUILayout.LabelField("Login", EditorStyles.boldLabel);
-
-            DrawStatus(".env GAME_ID", writer.HasGameId);
-            DrawStatus(".env USERNAME", writer.HasUsername);
-            DrawStatus(".env PASSWORD", writer.HasPassword);
-            DrawStudioTokenStatus(writer);
-
-            EditorGUILayout.BeginHorizontal();
-            using (new EditorGUI.DisabledScope(!EnvLoader.EnvFileExists()))
+            EditorGUILayout.LabelField("Login Require", EditorStyles.boldLabel);
+            SaiAuthEditorLink.DrawWithOpenButton(() =>
             {
-                if (ColorButton("Open .env", NeutralColor))
-                    UnityEditorInternal.InternalEditorUtility.OpenFileAtLineExternal(EnvLoader.EnvFilePath, 1);
-            }
-            using (new EditorGUI.DisabledScope(!writer.HasUsername || !writer.HasPassword))
-            {
-                if (ColorButton("Login", ConfirmColor))
-                {
-                    writer.Login(
-                        () => SetSuccess("Logged in. Studio access token ready.", this),
-                        () => SetResult("", MessageType.None, this),
-                        this.HandleError);
-                }
-            }
-            using (new EditorGUI.DisabledScope(!writer.HasStudioToken))
-            {
-                if (ColorButton("Logout", DangerColor))
-                {
-                    writer.Logout();
-                    SetResult("Studio access token cleared.", MessageType.Info, this);
-                }
-            }
-            EditorGUILayout.EndHorizontal();
-
-            EditorGUILayout.BeginHorizontal();
-            twoFactorCode = EditorGUILayout.TextField("Authenticator code", twoFactorCode);
-            using (new EditorGUI.DisabledScope(!writer.IsTwoFactorPending))
-            {
-                if (ColorButton("Verify", ConfirmColor, GUILayout.Width(VERIFY_BUTTON_WIDTH)))
-                {
-                    writer.VerifyTwoFactor(twoFactorCode,
-                        () => SetSuccess("Logged in. Studio access token ready.", this),
-                        this.HandleError);
-                    twoFactorCode = "";
-                }
-            }
-            EditorGUILayout.EndHorizontal();
-
-            if (writer.IsTwoFactorPending)
-            {
-                GUIContent prompt = new GUIContent(EditorGUIUtility.IconContent("console.warnicon.sml")) { text = "  Enter the authenticator code." };
-                EditorGUILayout.LabelField(prompt, GetSuccessStyle());
-            }
+                DrawStatus("play mode", Application.isPlaying);
+                DrawSaiAuthStatus(writer);
+            });
         }
 
         private void DrawTestItem(ItemDefinitionWriter writer)
@@ -137,7 +96,7 @@ namespace SaiGame.Services
             EditorGUILayout.BeginHorizontal();
             EditorGUILayout.PropertyField(itemDefUuid, new GUIContent("Item definition ID"));
             using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(itemDefUuid.stringValue) ||
-                                               !writer.HasGameId || !writer.HasUsername || !writer.HasPassword))
+                                               !writer.IsLoggedIn || !writer.HasGameId))
             {
                 if (ColorButton("Load", ReadColor, GUILayout.Width(VERIFY_BUTTON_WIDTH)))
                 {
@@ -157,7 +116,7 @@ namespace SaiGame.Services
 
             GUILayoutOption halfWidth = GUILayout.Width((EditorGUIUtility.currentViewWidth - ACTION_ROW_MARGIN) / 2f);
             EditorGUILayout.BeginHorizontal();
-            using (new EditorGUI.DisabledScope(!writer.HasGameId || !writer.HasUsername || !writer.HasPassword))
+            using (new EditorGUI.DisabledScope(!writer.IsLoggedIn || !writer.HasGameId))
             {
                 bool createDenied = writer.PermissionsChecked && !writer.CanCreate;
                 bool updateDenied = writer.PermissionsChecked && !writer.CanUpdate;
@@ -215,20 +174,20 @@ namespace SaiGame.Services
             input.isExpanded = true;
         }
 
-        /// <summary>Studio token row; a warning follows the tick when the account lacks items:create or items:update.</summary>
-        private static void DrawStudioTokenStatus(ItemDefinitionWriter writer)
+        /// <summary>SaiAuth login row; a warning follows the tick when the account lacks items:create or items:update.</summary>
+        private static void DrawSaiAuthStatus(ItemDefinitionWriter writer)
         {
             bool noPermission = writer.PermissionsChecked && (!writer.CanCreate || !writer.CanUpdate);
             if (!noPermission)
             {
-                DrawStatus("Studio access token", writer.HasStudioToken);
+                DrawStatus("SaiAuth login", writer.IsLoggedIn);
                 return;
             }
 
             string missing = !writer.CanCreate && !writer.CanUpdate ? "items:create and items:update"
                 : !writer.CanCreate ? "items:create" : "items:update";
             EditorGUILayout.BeginHorizontal();
-            EditorGUILayout.LabelField("Studio access token", OK_MARK, GetStatusStyle(), GUILayout.Width(EditorGUIUtility.labelWidth + STATUS_MARK_WIDTH));
+            EditorGUILayout.LabelField("SaiAuth login", OK_MARK, GetStatusStyle(), GUILayout.Width(EditorGUIUtility.labelWidth + STATUS_MARK_WIDTH));
             GUIContent warning = EditorGUIUtility.IconContent("console.warnicon.sml");
             warning.text = " no permission";
             warning.tooltip = $"This account has no {missing} on this game. Use a studio member with item permissions.";

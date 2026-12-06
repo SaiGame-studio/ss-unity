@@ -462,39 +462,39 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.name
-      value: Test Entity 20261204231502
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.stats
-      value: '{"hp": 100, "attack": 10}'
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.rarity
-      value: common
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testEntityDefUuid
-      value: 62432fef-1cb8-402f-b955-587f50a5353f
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.metadata
-      value: '{"source": "unity_test"}'
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.abilities
-      value: '[{"id": "bite", "damage": 5}]'
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.entity_key
-      value: test_entity_20261204231502
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.description
-      value: Created by EntityDefinitionWriter test data.
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 1889377524138711999, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.entity_type
-      value: enemy
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 5323172006139148077, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: endDate
@@ -506,23 +506,23 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6947051347779968379, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testPoolUuid
-      value: c6761abd-7615-4ce1-90d6-878c96526945
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 6947051347779968379, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.name
-      value: Test Pool 20261204160000
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 6947051347779968379, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.metadata
-      value: '{"source":"unity_test"}'
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 6947051347779968379, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.pool_key
-      value: test_pool_20261204160000
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 6947051347779968379, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.description
-      value: Created by EntityPoolWriter test data.
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 6947051347779968379, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.entries.Array.size
@@ -542,43 +542,43 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 7202660670294962740, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.name
-      value: Test Item 1
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 7202660670294962740, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testItemDefUuid
-      value: 01a23fc3-cc50-70e7-a331-ef7f7cd61d2c
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 7202660670294962740, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.rarity
-      value: common
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 7202660670294962740, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.category
-      value: consumable
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 7202660670294962740, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.metadata
-      value: '{"source": "unity_test"}'
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 7202660670294962740, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.item_code
-      value: test_item_20261204133140
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 7202660670294962740, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.base_stats
-      value: '{"heal": 10}'
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 7202660670294962740, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.description
-      value: Created by ItemDefinitionWriter test data.
+      value: 
       objectReference: {fileID: 0}
     - target: {fileID: 7202660670294962740, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.is_stackable
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 7202660670294962740, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testInput.max_stack_size
-      value: 99
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8277413932139228352, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: m_LocalPosition.x
@@ -622,11 +622,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8686393883881292769, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: gameId
-      value: 
+      value: 01a227a6-317d-7b61-afbe-2579a8991b9f
       objectReference: {fileID: 0}
     - target: {fileID: 8686393883881292769, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: envOverrideGameId
-      value: 0
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 8686393883881292769, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: envOverrideCredentials

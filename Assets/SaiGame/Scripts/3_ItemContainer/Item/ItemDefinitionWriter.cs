@@ -7,76 +7,33 @@ using UnityEngine.Networking;
 namespace SaiGame.Services
 {
     /// <summary>
-    /// Creates and updates item definitions of the .env GAME_ID with USERNAME and PASSWORD from the project's .env file.
-    /// The item APIs need a studio session; the studio token lives in StudioSession and is shared with
-    /// EntityDefinitionWriter, so a login or logout from either one applies to both. SaiAuth is not used.
-    /// Works in Edit mode and Play mode inside the Unity Editor; a built player gets an error instead.
+    /// Creates and updates item definitions of the SaiServer game.
+    /// Uses the SaiAuth login through StudioSession: enter Play mode and log in with SaiAuth first.
+    /// Works only inside the Unity Editor; a built player gets an error instead.
     /// </summary>
     public class ItemDefinitionWriter : SaiBehaviour
     {
-        public const string STUDIO_CLIENT_ID = StudioSession.STUDIO_CLIENT_ID;
         private const string PERMISSION_CREATE = "items:create";
         private const string PERMISSION_UPDATE = "items:update";
-
-        /// <summary>Edit mode only: resolves the server URL the way Play mode will (.env included). Forwards to StudioSession.</summary>
-        public static Func<SaiServer, string> EditModeBaseUrlResolver
-        {
-            get => StudioSession.EditModeBaseUrlResolver;
-            set => StudioSession.EditModeBaseUrlResolver = value;
-        }
-        /// <summary>Read GAME_ID / USERNAME / PASSWORD from .env. Forward to StudioSession.</summary>
-        public static Func<string> EnvGameIdReader
-        {
-            get => StudioSession.EnvGameIdReader;
-            set => StudioSession.EnvGameIdReader = value;
-        }
-        public static Func<string> EnvUsernameReader
-        {
-            get => StudioSession.EnvUsernameReader;
-            set => StudioSession.EnvUsernameReader = value;
-        }
-        public static Func<string> EnvPasswordReader
-        {
-            get => StudioSession.EnvPasswordReader;
-            set => StudioSession.EnvPasswordReader = value;
-        }
 
         [Header("Test Item")]
         [SerializeField] private ItemDefinitionInput testInput = new ItemDefinitionInput();
         [Tooltip("ID returned by Create. Update sends to this ID.")]
         [SerializeField] private string testItemDefUuid = "";
 
-        /// <summary>GAME_ID from .env, or empty: the game that items are created and updated in.</summary>
-        public string EnvGameId => StudioSession.EnvGameId;
+        /// <summary>The SaiServer game ID in Play mode, or empty: the game that items are created and updated in.</summary>
+        public string GameId => StudioSession.GameId;
         public bool HasGameId => StudioSession.HasGameId;
-        /// <summary>USERNAME from .env, or empty.</summary>
-        public string EnvUsername => StudioSession.EnvUsername;
-        public bool HasUsername => StudioSession.HasUsername;
-        public bool HasPassword => StudioSession.HasPassword;
-        /// <summary>True when a studio token exists for the USERNAME currently in .env.</summary>
-        public bool HasStudioToken => StudioSession.HasStudioToken;
-        /// <summary>True once the studio token's permissions on this game were read from the server.</summary>
+        /// <summary>True in Play mode once SaiAuth is logged in.</summary>
+        public bool IsLoggedIn => StudioSession.IsLoggedIn;
+        /// <summary>True once the SaiAuth user's permissions on this game were read from the server.</summary>
         public bool PermissionsChecked => StudioSession.PermissionsChecked;
         /// <summary>items:create on this game. False until PermissionsChecked.</summary>
         public bool CanCreate => StudioSession.HasPermission(PERMISSION_CREATE);
         /// <summary>items:update on this game. False until PermissionsChecked.</summary>
         public bool CanUpdate => StudioSession.HasPermission(PERMISSION_UPDATE);
-        /// <summary>True when the studio sign-in waits for an authenticator code. Call VerifyTwoFactor.</summary>
-        public bool IsTwoFactorPending => StudioSession.IsTwoFactorPending;
         public ItemDefinitionInput TestInput => this.testInput;
         public string TestItemDefUuid => this.testItemDefUuid;
-
-        /// <summary>Signs the .env USERNAME and PASSWORD in as a studio client. Create and UpdateById do this on their own when needed.</summary>
-        public void Login(Action onSuccess, Action onTwoFactorRequired, Action<string> onError)
-        {
-            StudioSession.Login(onSuccess, onTwoFactorRequired, onError);
-        }
-
-        /// <summary>Completes a studio sign-in that needs an authenticator code.</summary>
-        public void VerifyTwoFactor(string code, Action onSuccess, Action<string> onError)
-        {
-            StudioSession.VerifyTwoFactor(code, onSuccess, onError);
-        }
 
         /// <summary>POST /api/v1/games/{game_id}/items. Save the returned id to update this item later.</summary>
         public void Create(ItemDefinitionInput input, Action<ItemDefinitionData> onSuccess, Action<string> onError)
@@ -118,12 +75,6 @@ namespace SaiGame.Services
 #endif
         }
 
-        /// <summary>Forgets the shared studio token kept in memory (also signs EntityDefinitionWriter out).</summary>
-        public void Logout()
-        {
-            StudioSession.Logout();
-        }
-
 #if UNITY_EDITOR
         private async Task SendItemAndReport(string method, string itemDefUuid, ItemDefinitionInput input, Action<ItemDefinitionData> onSuccess, Action<string> onError)
         {
@@ -152,9 +103,7 @@ namespace SaiGame.Services
             if (SaiServer.Instance == null)
                 return (null, "SaiServer not found in the open scene.");
 
-            string gameId = this.EnvGameId;
-            if (string.IsNullOrEmpty(gameId))
-                return (null, "Set GAME_ID in .env first.");
+            string gameId = this.GameId;
 
             string body = null;
             try
