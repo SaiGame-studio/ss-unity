@@ -11374,7 +11374,7 @@
     },
     {
       "name": "12 Lua scripts (studio member)",
-      "description": "Used by `LuaScriptManager` (editor tooling) to sync local `.lua` files. These routes need a **studio member** account: log in with it in **01 Auth > Login** first.",
+      "description": "Used by `LuaScriptWriter` (editor tooling) to sync local `.lua` files. These routes need a **studio member** account: log in with it in **01 Auth > Login** first.",
       "item": [
         {
           "name": "List scripts",
@@ -11413,7 +11413,7 @@
                 "scripts"
               ]
             },
-            "description": "Lists the game's server scripts.\n\n**Unity caller:** `LuaScriptManager.LoadScripts`\n\n**Authentication:** `Authorization: Bearer {{access_token}}`"
+            "description": "Lists the game's server scripts.\n\n**Unity caller:** `LuaScriptWriter.LoadScripts`\n\n**Authentication:** `Authorization: Bearer {{access_token}}`"
           },
           "response": [
             {
@@ -11522,7 +11522,7 @@
                 "scripts"
               ]
             },
-            "description": "Uploads a new script.\n\n**Unity caller:** `LuaScriptManager.CreateScriptCoroutine`\n\n**Authentication:** `Authorization: Bearer {{access_token}}`",
+            "description": "Uploads a new script.\n\n**Unity caller:** `LuaScriptWriter.CreateScriptCoroutine`\n\n**Authentication:** `Authorization: Bearer {{access_token}}`",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"name\": \"{{script_name}}\",\n  \"description\": \"Created from Postman\",\n  \"script_body\": \"return { ok = true }\"\n}",
@@ -11641,7 +11641,7 @@
                 "{{script_id}}"
               ]
             },
-            "description": "Updates body, description and flags.\n\n**Unity caller:** `LuaScriptManager.UpdateScriptCoroutine`\n\n**Authentication:** `Authorization: Bearer {{access_token}}`",
+            "description": "Updates body, description and flags.\n\n**Unity caller:** `LuaScriptWriter.UpdateScriptCoroutine`\n\n**Authentication:** `Authorization: Bearer {{access_token}}`",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"description\": \"Updated\",\n  \"script_body\": \"return { ok = true, v = 2 }\",\n  \"is_active\": true,\n  \"is_library\": false\n}",
@@ -11761,7 +11761,7 @@
                 "{{script_id}}"
               ]
             },
-            "description": "Only toggles `is_active` / `is_library`.\n\n**Unity caller:** `LuaScriptManager.UpdateScriptFlagsCoroutine`\n\n**Authentication:** `Authorization: Bearer {{access_token}}`",
+            "description": "Only toggles `is_active` / `is_library`.\n\n**Unity caller:** `LuaScriptWriter.UpdateScriptFlagsCoroutine`\n\n**Authentication:** `Authorization: Bearer {{access_token}}`",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"is_active\": false,\n  \"is_library\": false\n}",
@@ -11888,7 +11888,7 @@
                 "{{script_id}}"
               ]
             },
-            "description": "deletes the script. Returns 204.\n\n**Unity caller:** `LuaScriptManager.DeleteScriptCoroutine`\n\n**Authentication:** `Authorization: Bearer {{access_token}}`"
+            "description": "deletes the script. Returns 204.\n\n**Unity caller:** `LuaScriptWriter.DeleteScriptCoroutine`\n\n**Authentication:** `Authorization: Bearer {{access_token}}`"
           },
           "response": [
             {

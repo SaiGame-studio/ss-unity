@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace SaiGame.Services
 {
-    public class LuaScriptManager : SaiBehaviour
+    public class LuaScriptWriter : SaiBehaviour
     {
         public const string SCRIPT_FOLDER_ASSET_PATH = "Assets/SaiGame/LuaScript/Scripts";
 

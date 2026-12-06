@@ -702,13 +702,30 @@ namespace SaiGame.Services
             return this.autoLogin;
         }
 
+#if UNITY_EDITOR
+        /// <summary>
+        /// Edit Mode only: return the .env USERNAME / PASSWORD when SaiServer "Override credentials" is on,
+        /// or null to use the serialized fields. Set by the editor; the values are never saved to the scene.
+        /// </summary>
+        public static Func<SaiAuth, string> EditModeUsernameResolver;
+        public static Func<SaiAuth, string> EditModePasswordResolver;
+#endif
+
         public string GetUsername()
         {
+#if UNITY_EDITOR
+            string envUsername = !Application.isPlaying ? EditModeUsernameResolver?.Invoke(this) : null;
+            if (envUsername != null) return envUsername;
+#endif
             return this.username;
         }
 
         public string GetPassword()
         {
+#if UNITY_EDITOR
+            string envPassword = !Application.isPlaying ? EditModePasswordResolver?.Invoke(this) : null;
+            if (envPassword != null) return envPassword;
+#endif
             return this.password;
         }
 

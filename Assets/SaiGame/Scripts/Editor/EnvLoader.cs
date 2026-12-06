@@ -26,6 +26,8 @@ namespace SaiGame.Services
         private static double nextEndpointPreviewRefresh;
         private static string editorEndpoint = "";
         private static string editorGameId = "";
+        private static string editorUsername;
+        private static string editorPassword;
 
         public static string EnvFilePath => ProjectRootFile(ENV_FILE_NAME);
 
@@ -112,6 +114,8 @@ namespace SaiGame.Services
                     ? endpoint.TrimEnd('/')
                     : "";
                 editorGameId = env.TryGetValue(KEY_GAME_ID, out string gameId) ? gameId.Trim() : "";
+                editorUsername = env.TryGetValue(KEY_USERNAME, out string username) ? username : null;
+                editorPassword = env.TryGetValue(KEY_PASSWORD, out string password) ? password : null;
             }
             catch (IOException)
             {
@@ -121,7 +125,35 @@ namespace SaiGame.Services
             {
                 editorEndpoint = "";
                 editorGameId = "";
+                editorUsername = null;
+                editorPassword = null;
             }
+        }
+
+        /// <summary>
+        /// True in Edit Mode when "Load .env on Play" and SaiServer "Override credentials" are on and .env exists,
+        /// so SaiAuth shows and uses .env USERNAME / PASSWORD without saving them to the scene.
+        /// </summary>
+        internal static bool UsesEditorCredentials(SaiServer server)
+        {
+            return server != null && !Application.isPlaying && EnvAutoLoader.LoadEnvOnPlay &&
+                   server.EnvOverrideCredentials && EnvFileExists();
+        }
+
+        /// <summary>.env USERNAME when <see cref="UsesEditorCredentials"/> is true; null otherwise.</summary>
+        internal static string GetEditorUsername(SaiServer server)
+        {
+            if (!UsesEditorCredentials(server)) return null;
+            RefreshEditorPreview();
+            return editorUsername ?? "";
+        }
+
+        /// <summary>.env PASSWORD when <see cref="UsesEditorCredentials"/> is true; null otherwise.</summary>
+        internal static string GetEditorPassword(SaiServer server)
+        {
+            if (!UsesEditorCredentials(server)) return null;
+            RefreshEditorPreview();
+            return editorPassword ?? "";
         }
 
         /// <summary>
