@@ -1,0 +1,364 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using UnityEngine;
+
+namespace SaiGame.Services
+{
+    /// <summary>
+    /// Party formation, public search and private matches over REST polling.
+    /// Turn-based games poll server-owned turns. API paths start with
+    /// /api/v1/player/games/{game_id}/multiplayer.
+    /// </summary>
+    [DefaultExecutionOrder(-99)]
+    public class Matchmaking : SaiBehaviour
+    {
+        private const string TurnBasedRule = "turn_based";
+        public event Action<MatchTurnResponse> OnTurns;
+        private string turnMatch;
+        private long lastTurn;
+        private int sessionGeneration;
+
+        private const int MaxBackoffMs = 30000;
+        private const int FirstPollJitterMs = 1000;
+
+        /// <summary>Raised whenever sync returns a new state version.</summary>
+        public event Action<MatchmakingSyncResponse> OnStateChanged;
+        public event Action<string> OnRequestFailure;
+
+        [Header("Sync Loop")]
+        [Tooltip("Start polling sync automatically after login.")]
+        [SerializeField] protected bool autoSyncOnLogin = false;
+
+        [Header("Current State")]
+        [SerializeField] protected MatchmakingSyncResponse currentState;
+        [SerializeField] protected string lastInviteCode;
+
+        private Coroutine syncLoop;
+        private bool syncInFlight;
+        private int failedPolls;
+
+        public MatchmakingSyncResponse CurrentState => this.currentState;
+        public string LastInviteCode => this.lastInviteCode;
+        public bool IsSyncing => this.syncLoop != null;
+
+        private static string BasePath => $"/api/v1/player/games/{SaiServer.Instance.GameId}/multiplayer";
+
+        protected override void LoadComponents()
+        {
+            base.LoadComponents();
+            if (SaiServer.Instance?.SaiAuth == null) return;
+            SaiServer.Instance.SaiAuth.OnLoginSuccess += this.HandleLoginSuccess;
+            SaiServer.Instance.SaiAuth.OnLogoutSuccess += this.HandleLogoutSuccess;
+        }
+
+        protected virtual void OnDestroy()
+        {
+            if (SaiServer.Instance?.SaiAuth == null) return;
+            SaiServer.Instance.SaiAuth.OnLoginSuccess -= this.HandleLoginSuccess;
+            SaiServer.Instance.SaiAuth.OnLogoutSuccess -= this.HandleLogoutSuccess;
+        }
+
+        protected virtual void HandleLoginSuccess(LoginResponse response)
+        {
+            if (this.autoSyncOnLogin) this.StartSync();
+        }
+
+        protected virtual void HandleLogoutSuccess()
+        {
+            this.StopSync();
+            this.sessionGeneration++;
+            this.turnMatch = null;
+            this.lastTurn = 0;
+            this.currentState = null;
+            this.lastInviteCode = null;
+        }
+
+        // ── Sync loop ───────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Starts polling. Sync runs first after a random delay, keeps one request in
+        /// flight, honors poll_after_ms and backs off with jitter on failure. Call it
+        /// on app start before creating a party or ticket so an existing assignment is
+        /// recovered.
+        /// </summary>
+        public void StartSync()
+        {
+            if (this.syncLoop != null) return;
+            this.syncLoop = StartCoroutine(this.SyncLoop());
+        }
+
+        /// <summary>Stops polling, for example after connecting to the game session.</summary>
+        public void StopSync()
+        {
+            if (this.syncLoop == null) return;
+            StopCoroutine(this.syncLoop);
+            this.syncLoop = null;
+            this.syncInFlight = false;
+        }
+
+        private IEnumerator SyncLoop()
+        {
+            yield return new WaitForSecondsRealtime(UnityEngine.Random.Range(0, FirstPollJitterMs) / 1000f);
+            while (true)
+            {
+                int waitMs = this.currentState != null && this.currentState.poll_after_ms > 0 ? this.currentState.poll_after_ms : 10000;
+                if (!this.syncInFlight)
+                {
+                    if (this.currentState?.state == "in_progress" && this.currentState.game_rule == TurnBasedRule)
+                        this.PollTurns(this.currentState.match_id);
+                    else this.Sync();
+                }
+                while (this.syncInFlight) yield return null;
+                if (this.failedPolls > 0)
+                {
+                    int backoff = Math.Min(MaxBackoffMs, 1000 * (1 << Math.Min(this.failedPolls, 5)));
+                    waitMs = backoff / 2 + UnityEngine.Random.Range(0, backoff / 2);
+                }
+                yield return new WaitForSecondsRealtime(waitMs / 1000f);
+            }
+        }
+
+        /// <summary>Reads the caller's current party, ticket or match once.</summary>
+        public void Sync(Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null)
+        {
+            long known = this.currentState != null ? this.currentState.version : -1;
+            string body = known >= 0 ? JsonUtility.ToJson(new MatchmakingSyncRequest { known_version = known }) : "";
+            this.syncInFlight = true;
+            int generation = this.sessionGeneration;
+            this.Send("POST", "/sync", body,
+                state => { if (generation != this.sessionGeneration) return; this.syncInFlight = false; this.failedPolls = 0; this.ApplyState(state); onSuccess?.Invoke(this.currentState); },
+                error => { this.syncInFlight = false; this.failedPolls++; onError?.Invoke(error); });
+        }
+
+        // ── Modes and party ─────────────────────────────────────────────────────
+
+        public void GetModes(Action<MatchmakingModesResponse> onSuccess, Action<string> onError = null)
+        {
+            this.Request("GET", "/modes", null, json => onSuccess?.Invoke(JsonUtility.FromJson<MatchmakingModesResponse>(json)), onError);
+        }
+
+        /// <summary>Creates a party. Pass the same requestId when retrying.</summary>
+        public void CreateParty(string modeKey, Action<CreatePartyResponse> onSuccess = null, Action<string> onError = null, string requestId = null)
+        {
+            string body = JsonUtility.ToJson(new CreatePartyRequest { request_id = requestId ?? MatchmakingRequestId.New(), mode_key = modeKey });
+            this.Request("POST", "/parties", body, json =>
+            {
+                CreatePartyResponse created = JsonUtility.FromJson<CreatePartyResponse>(json);
+                if (!string.IsNullOrEmpty(created.invite_code)) this.lastInviteCode = created.invite_code;
+                onSuccess?.Invoke(created);
+            }, onError);
+        }
+
+        public void JoinParty(string inviteCode, Action<MatchmakingParty> onSuccess = null, Action<string> onError = null, string requestId = null)
+        {
+            string body = JsonUtility.ToJson(new JoinPartyRequest { request_id = requestId ?? MatchmakingRequestId.New(), invite_code = inviteCode });
+            this.Request("POST", "/parties/join", body, json => onSuccess?.Invoke(JsonUtility.FromJson<MatchmakingParty>(json)), onError);
+        }
+
+        public void SetReady(bool ready, Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null)
+        {
+            if (!this.TryParty(onError, out MatchmakingParty party)) return;
+            this.Send("PUT", "/parties/current/ready", JsonUtility.ToJson(new PartyReadyRequest
+            { party_id = party.party_id, roster_revision = party.roster_revision, ready = ready }), this.Applied(onSuccess), onError);
+        }
+
+        public void LeaveParty(Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null)
+        {
+            if (!this.TryParty(onError, out MatchmakingParty party)) return;
+            this.Send("POST", "/parties/current/leave", this.PartyRef(party), this.Applied(onSuccess), onError);
+        }
+
+        public void RemoveMember(string profileId, Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null)
+        {
+            if (!this.TryParty(onError, out MatchmakingParty party)) return;
+            this.Send("POST", "/parties/current/remove-member", this.Target(party, profileId), this.Applied(onSuccess), onError);
+        }
+
+        public void TransferLeader(string profileId, Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null)
+        {
+            if (!this.TryParty(onError, out MatchmakingParty party)) return;
+            this.Send("POST", "/parties/current/transfer-leader", this.Target(party, profileId), this.Applied(onSuccess), onError);
+        }
+
+        public void RotateInviteCode(Action<string> onSuccess = null, Action<string> onError = null)
+        {
+            if (!this.TryParty(onError, out MatchmakingParty party)) return;
+            this.Request("POST", "/parties/current/rotate-code", this.PartyRef(party), json =>
+            {
+                this.lastInviteCode = JsonUtility.FromJson<InviteCodeResponse>(json).invite_code;
+                onSuccess?.Invoke(this.lastInviteCode);
+            }, onError);
+        }
+
+        // ── Search and private matches ──────────────────────────────────────────
+
+        /// <summary>Starts a public search for the leader's ready party.</summary>
+        public void StartSearch(string gameplayRegion, string buildGroup, Action<MatchmakingSyncResponse> onSuccess = null,
+            Action<string> onError = null, string requestId = null)
+        {
+            if (!this.TryParty(onError, out MatchmakingParty party)) return;
+            this.Send("POST", "/tickets", JsonUtility.ToJson(new EnqueuePartyRequest
+            {
+                request_id = requestId ?? MatchmakingRequestId.New(), party_id = party.party_id,
+                roster_revision = party.roster_revision, gameplay_region = gameplayRegion, build_group = buildGroup
+            }), this.Applied(onSuccess), onError);
+        }
+
+        /// <summary>Solo quick play: the server creates or reuses a party of one and queues it.</summary>
+        public void QuickPlay(string modeKey, string gameplayRegion, string buildGroup, Action<MatchmakingSyncResponse> onSuccess = null,
+            Action<string> onError = null, string requestId = null)
+        {
+            this.Send("POST", "/tickets", JsonUtility.ToJson(new QuickPlayRequest
+            {
+                request_id = requestId ?? MatchmakingRequestId.New(), mode_key = modeKey,
+                gameplay_region = gameplayRegion, build_group = buildGroup
+            }), this.Applied(onSuccess), onError);
+        }
+
+        /// <summary>Cancels the current search for the whole party. Repeating it is safe.</summary>
+        public void CancelSearch(Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null)
+        {
+            if (this.currentState == null || string.IsNullOrEmpty(this.currentState.ticket_id))
+            {
+                onError?.Invoke("No active search. Sync first.");
+                return;
+            }
+            this.Send("DELETE", "/tickets/" + this.currentState.ticket_id, null, this.Applied(onSuccess), onError);
+        }
+
+        /// <summary>
+        /// Starts a private match for the leader's ready party. Room settings are
+        /// accepted only when the mode owner allows them; null keeps the defaults.
+        /// </summary>
+        public void StartPrivateMatch(MatchmakingRoomSettings roomSettings = null, string gameplayRegion = null, string buildGroup = null,
+            Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null, string requestId = null)
+        {
+            if (!this.TryParty(onError, out MatchmakingParty party)) return;
+            List<string> parts = new List<string>
+            {
+                $"\"request_id\":\"{Escape(requestId ?? MatchmakingRequestId.New())}\"",
+                $"\"party_id\":\"{Escape(party.party_id)}\"",
+                $"\"roster_revision\":{party.roster_revision.ToString(CultureInfo.InvariantCulture)}"
+            };
+            if (roomSettings != null) parts.Add("\"room_settings\":" + roomSettings.ToJson());
+            if (!string.IsNullOrEmpty(gameplayRegion)) parts.Add($"\"gameplay_region\":\"{Escape(gameplayRegion)}\"");
+            if (!string.IsNullOrEmpty(buildGroup)) parts.Add($"\"build_group\":\"{Escape(buildGroup)}\"");
+            this.Send("POST", "/matches/private", "{" + string.Join(",", parts) + "}", this.Applied(onSuccess), onError);
+        }
+
+        // ── Helpers ─────────────────────────────────────────────────────────────
+
+        private bool TryParty(Action<string> onError, out MatchmakingParty party)
+        {
+            party = this.currentState?.party;
+            if (party != null && !string.IsNullOrEmpty(party.party_id)) return true;
+            onError?.Invoke("No current party. Sync first.");
+            return false;
+        }
+
+        private string PartyRef(MatchmakingParty party) =>
+            JsonUtility.ToJson(new PartyRefRequest { party_id = party.party_id, roster_revision = party.roster_revision });
+
+        private string Target(MatchmakingParty party, string profileId) =>
+            JsonUtility.ToJson(new PartyTargetRequest { party_id = party.party_id, roster_revision = party.roster_revision, profile_id = profileId });
+
+        private Action<MatchmakingSyncResponse> Applied(Action<MatchmakingSyncResponse> onSuccess) => state =>
+        {
+            this.ApplyState(state);
+            onSuccess?.Invoke(this.currentState);
+        };
+
+        private void ApplyState(MatchmakingSyncResponse state)
+        {
+            if (state.unchanged && this.currentState != null)
+            {
+                this.currentState.poll_after_ms = state.poll_after_ms;
+                return;
+            }
+            this.currentState = state;
+            this.OnStateChanged?.Invoke(state);
+        }
+
+        /// <summary>Reuse this request and its UUIDv7 on retry. Only send data visible to both players.</summary>
+        public void SubmitTurn(MatchTurnRequest request, Action<MatchTurnResponse> onSuccess, Action<string> onError = null)
+        {
+            int generation = this.sessionGeneration;
+            this.Request("POST", "/matches/turns", JsonUtility.ToJson(request), json =>
+            {
+                if (generation == this.sessionGeneration)
+                    onSuccess?.Invoke(JsonUtility.FromJson<MatchTurnResponse>(json));
+            }, onError);
+        }
+
+        private void PollTurns(string matchId)
+        {
+            if (this.turnMatch != matchId)
+            {
+                this.turnMatch = matchId;
+                this.lastTurn = 0;
+            }
+            this.syncInFlight = true;
+            // JsonUtility emits empty strings for unset fields. A valid ID keeps poll requests portable.
+            var poll = new MatchTurnRequest { command = "poll", match_id = matchId, after = this.lastTurn,
+                request_id = MatchmakingRequestId.New() };
+            this.SubmitTurn(poll, page =>
+            {
+                this.syncInFlight = false;
+                this.failedPolls = 0;
+                if (this.currentState?.match_id != matchId) return;
+                this.OnTurns?.Invoke(page);
+                if (page.moves != null && page.moves.Length > 0)
+                    this.lastTurn = page.moves[page.moves.Length - 1].turn;
+                if (page.has_more) this.PollTurns(matchId);
+                else if (page.state != "in_progress") this.Sync();
+            }, error =>
+            {
+                this.syncInFlight = false;
+                this.failedPolls++;
+                if (error != null && error.Contains("TURN_MATCH_NOT_FOUND")) this.Sync();
+            });
+        }
+
+        private void Send(string method, string path, string body, Action<MatchmakingSyncResponse> onSuccess, Action<string> onError)
+        {
+            this.Request(method, path, body, json => onSuccess?.Invoke(JsonUtility.FromJson<MatchmakingSyncResponse>(json)), onError);
+        }
+
+        private void Request(string method, string path, string body, Action<string> onSuccess, Action<string> onError)
+        {
+            if (SaiServer.Instance == null || !SaiServer.Instance.IsAuthenticated)
+            {
+                onError?.Invoke("Not authenticated! Please login first.");
+                return;
+            }
+            Action<string> fail = error =>
+            {
+                this.OnRequestFailure?.Invoke(error);
+                if (SaiServer.Instance.ShowCallbackLog)
+                    Debug.LogWarning($"[Matchmaking] {method} {path} failed | {error}");
+                onError?.Invoke(error);
+                // The player already has an active match: load it so the game can rejoin.
+                if (path != "/sync" && error != null && error.Contains("\"MATCH_ALREADY_ASSIGNED\"")) this.Sync();
+            };
+            Action<string> ok = json =>
+            {
+                try { onSuccess?.Invoke(json); }
+                catch (Exception e) { fail($"Parse matchmaking response error: {e.Message}"); }
+            };
+            string endpoint = BasePath + path;
+            IEnumerator call;
+            switch (method)
+            {
+                case "GET": call = SaiServer.Instance.GetRequest(endpoint, ok, fail); break;
+                case "PUT": call = SaiServer.Instance.PutRequest(endpoint, body, ok, fail); break;
+                case "DELETE": call = SaiServer.Instance.DeleteRequest(endpoint, ok, fail); break;
+                default: call = SaiServer.Instance.PostRequest(endpoint, body ?? "", ok, fail); break;
+            }
+            StartCoroutine(call);
+        }
+
+        private static string Escape(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
+    }
+}

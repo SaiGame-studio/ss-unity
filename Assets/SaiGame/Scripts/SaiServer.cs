@@ -47,6 +47,7 @@ namespace SaiGame.Services
         [SerializeField] protected Leaderboard leaderboard;
         [SerializeField] protected BattleSessions battleSessions;
         [SerializeField] protected BattleScript battleScript;
+        [SerializeField] protected Matchmaking matchmaking;
 
         [Header("Server Configuration")]
         [HideInInspector][SerializeField] protected ServerEndpointOption serverEndpoint = ServerEndpointOption.ProductionHttps;
@@ -194,6 +195,8 @@ namespace SaiGame.Services
         public BattleSessions BattleSessions => this.battleSessions;
 
         public BattleScript BattleScript => this.battleScript;
+
+        public Matchmaking Matchmaking => this.matchmaking;
 
         public SaiAuth SaiAuth => saiAuth;
 
@@ -598,6 +601,7 @@ namespace SaiGame.Services
             this.LoadItemMove();
             this.LoadItemSwap();
             this.LoadBattleSessions();
+            this.LoadMatchmaking();
             this.LoadBattleScript();
         }
 
@@ -893,6 +897,14 @@ namespace SaiGame.Services
             this.itemTag = GetComponentInChildren<ItemTag>();
             if (this.showDebugLog)
                 Debug.Log(transform.name + ": LoadItemTag", gameObject);
+        }
+
+        protected virtual void LoadMatchmaking()
+        {
+            if (this.matchmaking != null) return;
+            this.matchmaking = GetComponentInChildren<Matchmaking>();
+            if (this.showDebugLog)
+                Debug.Log(transform.name + ": LoadMatchmaking", gameObject);
         }
 
         protected virtual void LoadBattleSessions()
