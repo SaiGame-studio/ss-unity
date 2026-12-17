@@ -100,7 +100,13 @@ namespace SaiGame.Services
                 this.modeKey = EditorGUILayout.TextField("mode key", this.modeKey);
             }
             // The tab follows the mode's matching style when it is known; otherwise it can be picked by hand.
-            bool styleKnown = this.modeStyles.TryGetValue(this.modeKey ?? "", out string style);
+            // Sync sends the party's mode, so its style is known without Load Modes.
+            MatchmakingMode syncedMode = this.matchmaking.CurrentState?.mode;
+            string style = null;
+            bool styleKnown = this.HasParty && syncedMode != null && syncedMode.mode_key == this.modeKey
+                && !string.IsNullOrEmpty(syncedMode.matching_style);
+            if (styleKnown) style = syncedMode.matching_style;
+            else styleKnown = this.modeStyles.TryGetValue(this.modeKey ?? "", out style);
             if (styleKnown) this.styleTab = style == "room" ? 1 : 0;
             EditorGUILayout.LabelField("mode style", styleKnown
                 ? StyleTabs[this.styleTab]
@@ -131,16 +137,23 @@ namespace SaiGame.Services
                 EditorGUILayout.EndHorizontal();
 
                 EditorGUILayout.Space(2);
-                EditorGUILayout.LabelField("step by step", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("find match as party", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("allowed party size", this.PartySizeText());
                 EditorGUILayout.BeginHorizontal();
                 if (ColorButton("Create Party", CreateColor, this.HasModeKey)) this.matchmaking.CreateParty(this.modeKey, _ => this.matchmaking.Sync());
+                if (ColorButton("Leave Party", StopColor, this.HasParty)) this.matchmaking.LeaveParty();
+                EditorGUILayout.EndHorizontal();
+                EditorGUILayout.BeginHorizontal();
                 if (ColorButton("Ready", ReadyColor, this.HasParty)) this.matchmaking.SetReady(true);
                 if (ColorButton("Unready", NotReadyColor, this.HasParty)) this.matchmaking.SetReady(false);
                 EditorGUILayout.EndHorizontal();
+
+                EditorGUILayout.Space(4);
+                EditorGUI.DrawRect(EditorGUILayout.GetControlRect(false, 1), new Color(0.5f, 0.5f, 0.5f, 0.5f));
+                EditorGUILayout.Space(4);
                 EditorGUILayout.BeginHorizontal();
-                if (ColorButton("Start Search", SearchColor, this.HasParty)) this.matchmaking.StartSearch(this.gameplayRegion, this.buildGroup);
-                if (ColorButton("Cancel Search", StopColor, this.HasTicket)) this.matchmaking.CancelSearch();
-                if (ColorButton("Leave Party", StopColor, this.HasParty)) this.matchmaking.LeaveParty();
+                if (ColorButton("Queue in Pool", SearchColor, this.HasParty)) this.matchmaking.StartSearch(this.gameplayRegion, this.buildGroup);
+                if (ColorButton("Leave Pool", StopColor, this.HasTicket)) this.matchmaking.CancelSearch();
                 EditorGUILayout.EndHorizontal();
             }
         }
@@ -305,9 +318,9 @@ namespace SaiGame.Services
             int readyCount = 0;
             for (int i = 0; i < total; i++)
                 if (members[i].IsReady) readyCount++;
+            EditorGUILayout.LabelField("ready", $"{readyCount}/{total}");
             EditorGUILayout.LabelField("members", total.ToString());
             if (total > 0) this.DrawMemberRows(members);
-            EditorGUILayout.LabelField("ready", $"{readyCount}/{total}");
         }
 
         /// <summary>Two lines per member: role, status and id, then the leader's actions on that member.</summary>
@@ -425,6 +438,29 @@ namespace SaiGame.Services
                 this.modesStatus = $"Failed: {error}";
                 this.Repaint();
             });
+        }
+
+        /// <summary>The mode for the mode key: from sync while in its party, otherwise from Load Modes.</summary>
+        private MatchmakingMode FindMode()
+        {
+            MatchmakingMode synced = this.matchmaking.CurrentState?.mode;
+            if (synced != null && synced.mode_key == this.modeKey) return synced;
+            if (this.modes == null) return null;
+            foreach (MatchmakingMode mode in this.modes)
+                if (mode != null && mode.mode_key == this.modeKey) return mode;
+            return null;
+        }
+
+        /// <summary>The roster size Queue in Pool accepts (min_party_size to max_party_size of the mode).</summary>
+        private string PartySizeText()
+        {
+            if (!this.HasModeKey) return "-";
+            MatchmakingMode mode = this.FindMode();
+            if (mode == null) return $"Unknown ({this.modesStatus})";
+            string range = mode.min_party_size == mode.max_party_size
+                ? $"{mode.max_party_size}"
+                : $"{mode.min_party_size} - {mode.max_party_size}";
+            return mode.max_party_size == 1 ? $"{range} player" : $"{range} players";
         }
 
         private static string OrDash(string value) => string.IsNullOrEmpty(value) ? "-" : value;

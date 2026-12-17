@@ -14,6 +14,8 @@ namespace SaiGame.Services
         public string state;
         public long version;
         public MatchmakingParty party;
+        /// <summary>Current version of the party's mode. Empty (no mode_key) without a party or on older servers.</summary>
+        public MatchmakingMode mode;
         public string ticket_id;
         public string match_id;
         public string team;
