@@ -19,7 +19,6 @@ namespace SaiGame.Services
         private static readonly Color NotReadyColor = new Color(1f, 0.82f, 0.2f);
         private static readonly Color StopColor = new Color(1f, 0.45f, 0.45f);
         private static readonly Color SearchColor = new Color(1f, 0.85f, 0.2f);
-        private static readonly Color QuickPlayColor = Color.cyan;
 
         private Matchmaking matchmaking;
         private string modeKey = "";
@@ -62,7 +61,7 @@ namespace SaiGame.Services
             this.DrawMembers();
             EditorGUILayout.LabelField("ticket", string.IsNullOrEmpty(state?.ticket_id) ? "-" : state.ticket_id);
             EditorGUILayout.LabelField("match", string.IsNullOrEmpty(state?.match_id) ? "-" : $"{state.match_id} (seat {state.seat}, team {(string.IsNullOrEmpty(state.team) ? "-" : state.team)})");
-            EditorGUILayout.LabelField("invite code", string.IsNullOrEmpty(this.matchmaking.LastInviteCode) ? "-" : this.matchmaking.LastInviteCode);
+            this.DrawInviteCode();
 
             // Buttons stay visible; they call the server, so they only work in Play mode.
             bool canCall = Application.isPlaying;
@@ -121,27 +120,29 @@ namespace SaiGame.Services
             else this.DrawRoom(canCall);
         }
 
-        /// <summary>Pooling: a solo party joins the pool and the server pairs it. No invite codes.</summary>
+        /// <summary>Pooling: a party (alone, or friends who joined by invite code) joins the pool and the server pairs it.</summary>
         private void DrawPooling(bool canCall)
         {
-            EditorGUILayout.LabelField("Solo players wait in a pool; the server pairs them.", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("Players or parties wait in a pool; the server pairs them and keeps each party on one team.", EditorStyles.miniLabel);
             this.gameplayRegion = EditorGUILayout.TextField("gameplay region", this.gameplayRegion);
             this.buildGroup = EditorGUILayout.TextField("build group", this.buildGroup);
             using (new EditorGUI.DisabledScope(!canCall))
             {
-                EditorGUILayout.Space(2);
-                EditorGUILayout.LabelField("quick play", EditorStyles.boldLabel);
-                EditorGUILayout.BeginHorizontal();
-                if (ColorButton("Quick Play", QuickPlayColor, this.HasModeKey)) this.matchmaking.QuickPlay(this.modeKey, this.gameplayRegion, this.buildGroup);
-                if (ColorButton("Cancel Search", StopColor, this.HasTicket)) this.matchmaking.CancelSearch();
-                EditorGUILayout.EndHorizontal();
-
                 EditorGUILayout.Space(2);
                 EditorGUILayout.LabelField("find match as party", EditorStyles.boldLabel);
                 EditorGUILayout.LabelField("allowed party size", this.PartySizeText());
                 EditorGUILayout.BeginHorizontal();
                 if (ColorButton("Create Party", CreateColor, this.HasModeKey)) this.matchmaking.CreateParty(this.modeKey, _ => this.matchmaking.Sync());
                 if (ColorButton("Leave Party", StopColor, this.HasParty)) this.matchmaking.LeaveParty();
+                EditorGUILayout.EndHorizontal();
+            }
+            // Friends join the leader's party with its invite code when the mode allows parties larger than 1.
+            this.inviteCode = EditorGUILayout.TextField("party code", this.inviteCode);
+            using (new EditorGUI.DisabledScope(!canCall))
+            {
+                EditorGUILayout.BeginHorizontal();
+                if (ColorButton("Join by Code", JoinColor, !string.IsNullOrWhiteSpace(this.inviteCode))) this.matchmaking.JoinParty(this.inviteCode, _ => this.matchmaking.Sync());
+                if (ColorButton("Rotate Code", NotReadyColor, this.HasParty)) this.matchmaking.RotateInviteCode();
                 EditorGUILayout.EndHorizontal();
                 EditorGUILayout.BeginHorizontal();
                 if (ColorButton("Ready", ReadyColor, this.HasParty)) this.matchmaking.SetReady(true);
@@ -461,6 +462,20 @@ namespace SaiGame.Services
                 ? $"{mode.max_party_size}"
                 : $"{mode.min_party_size} - {mode.max_party_size}";
             return mode.max_party_size == 1 ? $"{range} player" : $"{range} players";
+        }
+
+        /// <summary>The last invite code with a small Copy button, so it can be sent to friends.</summary>
+        private void DrawInviteCode()
+        {
+            string code = this.matchmaking.LastInviteCode;
+            EditorGUILayout.BeginHorizontal();
+            EditorGUILayout.LabelField("invite code", OrDash(code));
+            using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(code)))
+            {
+                if (GUILayout.Button("Copy", EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
+                    EditorGUIUtility.systemCopyBuffer = code;
+            }
+            EditorGUILayout.EndHorizontal();
         }
 
         private static string OrDash(string value) => string.IsNullOrEmpty(value) ? "-" : value;
