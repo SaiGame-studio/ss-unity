@@ -14,6 +14,8 @@ namespace SaiGame.Services
         public string match_controller;
         /// <summary>"pool": search and get paired. "room": create a room or join one from ListRooms.</summary>
         public string matching_style;
+        /// <summary>Room style only: JoinParty with an invite code works when true. Pooling never uses codes.</summary>
+        public bool allow_room_code;
         public string mode_key;
         /// <summary>Display name set by the studio; it may change at any time, unlike mode_key.</summary>
         public string mode_name;
