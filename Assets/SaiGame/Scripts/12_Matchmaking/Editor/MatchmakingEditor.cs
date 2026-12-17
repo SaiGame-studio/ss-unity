@@ -363,12 +363,13 @@ namespace SaiGame.Services
             this.SetAction($"{action} failed ({DateTime.Now:HH:mm:ss}): {error}", false);
 
         /// <summary>The finish vote result: completed, or which seats have confirmed so far.</summary>
-        /// <summary>Players still seated out of the seats dealt, and the match's teams.</summary>
+        /// <summary>Players still seated out of the seats the match can hold, and the match's teams.</summary>
         private static string MatchSizeText(MatchActionLogResponse log)
         {
             int seated = log.player_count - (log.left_seats?.Length ?? 0);
+            int capacity = Mathf.Max(log.seat_capacity, log.player_count);
             string teams = log.team_setup == "neutral" ? "no teams" : log.team_setup == "coop" ? "1 team (coop)" : $"{log.team_count} teams";
-            return $"players {seated}/{log.player_count}, {teams}";
+            return $"players {seated}/{capacity}, {teams}";
         }
 
         private static string FinishText(MatchActionLogResponse log)

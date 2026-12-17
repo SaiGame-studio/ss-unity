@@ -14,6 +14,8 @@ namespace SaiGame.Services
         public int player_count;
         /// <summary>Teams of a versus match, 1 for coop and 0 for neutral.</summary>
         public int team_count;
+        /// <summary>Seats the match can hold, from its mode.</summary>
+        public int seat_capacity;
         public long next_seq;
         public string finish_seat, finish_team;
         public string[] finish_seats;
