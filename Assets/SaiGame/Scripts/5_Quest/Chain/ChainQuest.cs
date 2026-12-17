@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using Newtonsoft.Json;
 using UnityEngine;
 
 namespace SaiGame.Services
@@ -452,6 +451,39 @@ namespace SaiGame.Services
             StartCoroutine(this.GetChainTreeCoroutine(chainId, onSuccess, onError));
         }
 
+        /// <summary>Builds the recursive tree by hand: JsonUtility cannot deserialize recursive types.</summary>
+        private static ChainQuestTreeResponse ParseChainTree(string response)
+        {
+            SaiJson json = SaiJson.ParseObject(response);
+            return new ChainQuestTreeResponse
+            {
+                chain_id = json["chain_id"]?.AsString,
+                chain_name = json["chain_name"]?.AsString,
+                nodes = ParseTreeNodes(json["nodes"]),
+            };
+        }
+
+        private static QuestTreeNode[] ParseTreeNodes(SaiJson array)
+        {
+            if (array == null || array.Kind != SaiJsonKind.Array)
+                return null;
+            QuestTreeNode[] nodes = new QuestTreeNode[array.Items.Count];
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                SaiJson node = array.Items[i];
+                if (node.Kind != SaiJsonKind.Object)
+                    continue;
+                nodes[i] = new QuestTreeNode
+                {
+                    quest_id = node["quest_id"]?.AsString,
+                    quest_name = node["quest_name"]?.AsString,
+                    status = node["status"]?.AsString,
+                    children = ParseTreeNodes(node["children"]),
+                };
+            }
+            return nodes;
+        }
+
         private IEnumerator GetChainTreeCoroutine(
             string chainId,
             System.Action<ChainQuestTreeResponse> onSuccess,
@@ -465,9 +497,7 @@ namespace SaiGame.Services
                 {
                     try
                     {
-                        ChainQuestTreeResponse treeResponse = JsonConvert.DeserializeObject<ChainQuestTreeResponse>(response);
-                        if (treeResponse == null)
-                            throw new JsonSerializationException("Chain quest tree response is null.");
+                        ChainQuestTreeResponse treeResponse = ParseChainTree(response);
 
                         if (SaiServer.Instance != null && SaiServer.Instance.ShowDebug)
                             Debug.Log($"[ChainQuest] Chain tree loaded: {treeResponse.nodes?.Length ?? 0} root nodes");

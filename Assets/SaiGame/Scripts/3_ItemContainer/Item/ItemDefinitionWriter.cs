@@ -1,6 +1,5 @@
 using System;
 using System.Threading.Tasks;
-using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -136,31 +135,29 @@ namespace SaiGame.Services
 
         private static string BuildItemJson(ItemDefinitionInput input)
         {
-            JObject json = new JObject
-            {
-                ["item_code"] = input.item_code ?? "",
-                ["name"] = input.name ?? "",
-                ["description"] = input.description ?? "",
-                ["category"] = input.category ?? "",
-                ["rarity"] = input.rarity ?? "",
-                ["is_stackable"] = input.is_stackable,
-                ["grid_width"] = input.grid_width,
-                ["grid_height"] = input.grid_height,
-            };
+            SaiJson json = SaiJson.NewObject();
+            json["item_code"] = input.item_code ?? "";
+            json["name"] = input.name ?? "";
+            json["description"] = input.description ?? "";
+            json["category"] = input.category ?? "";
+            json["rarity"] = input.rarity ?? "";
+            json["is_stackable"] = input.is_stackable;
+            json["grid_width"] = input.grid_width;
+            json["grid_height"] = input.grid_height;
             if (input.max_stack_size > 0)
                 json["max_stack_size"] = input.max_stack_size;
             if (input.max_owned_quantity > 0)
                 json["max_owned_quantity"] = input.max_owned_quantity;
             if (!string.IsNullOrWhiteSpace(input.base_stats))
-                json["base_stats"] = JObject.Parse(input.base_stats);
+                json["base_stats"] = SaiJson.ParseObject(input.base_stats);
             if (!string.IsNullOrWhiteSpace(input.metadata))
-                json["metadata"] = JObject.Parse(input.metadata);
-            return json.ToString(Newtonsoft.Json.Formatting.None);
+                json["metadata"] = SaiJson.ParseObject(input.metadata);
+            return json.ToJson();
         }
 
         private static ItemDefinitionData ParseItem(string body)
         {
-            string itemJson = JObject.Parse(body)["item"]?.ToString(Newtonsoft.Json.Formatting.None);
+            string itemJson = SaiJson.ParseObject(body)["item"]?.ToJson();
             if (string.IsNullOrEmpty(itemJson))
                 return null;
             return JsonUtility.FromJson<ItemDefinitionData>(InventoryJsonHelper.StringifyObjectFields(itemJson));

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -192,14 +191,12 @@ namespace SaiGame.Services
             string error = this.CheckReady(true, input, out string gameId);
             if (error != null)
                 return (null, error, false);
-            if (!TryBuildMetadata(input, out JObject metadata, out error))
+            if (!TryBuildMetadata(input, out SaiJson metadata, out error))
                 return (null, error, false);
 
-            JObject createBody = new JObject
-            {
-                ["pool_key"] = input.pool_key ?? "",
-                ["name"] = input.name ?? "",
-            };
+            SaiJson createBody = SaiJson.NewObject();
+            createBody["pool_key"] = input.pool_key ?? "";
+            createBody["name"] = input.name ?? "";
             if (!string.IsNullOrWhiteSpace(input.description))
                 createBody["description"] = input.description;
 
@@ -209,14 +206,15 @@ namespace SaiGame.Services
             if (createError != null)
                 return (null, createError, result.Status == HTTP_CONFLICT);
 
-            string poolId = (string)JObject.Parse(result.Body)["id"];
+            string poolId = SaiJson.ParseObject(result.Body)["id"]?.AsString;
             if (string.IsNullOrEmpty(poolId))
                 return (null, "Response has no entity pool.", false);
             string poolEndpoint = PoolEndpoint(gameId, poolId);
 
             if (metadata != null || !input.is_active)
             {
-                JObject patchBody = new JObject { ["is_active"] = input.is_active };
+                SaiJson patchBody = SaiJson.NewObject();
+                patchBody["is_active"] = input.is_active;
                 if (metadata != null)
                     patchBody["metadata"] = metadata;
                 (_, error) = await StudioSession.SendAuthorizedAsync("PATCH", poolEndpoint, ToJson(patchBody), PERMISSION_MANAGE);
@@ -237,10 +235,10 @@ namespace SaiGame.Services
             if (error != null)
                 return (null, $"pool_key {poolKey} already exists, but reading the pools failed: {error}");
 
-            foreach (JToken pool in JArray.Parse(result.Body))
+            foreach (SaiJson pool in SaiJson.ParseArray(result.Body).Items)
             {
-                if ((string)pool["pool_key"] == poolKey)
-                    return await this.ReadAsync(PoolEndpoint(gameId, (string)pool["id"]));
+                if (pool["pool_key"]?.AsString == poolKey)
+                    return await this.ReadAsync(PoolEndpoint(gameId, pool["id"]?.AsString));
             }
             return (null, $"pool_key {poolKey} already exists, but no pool with it was found.");
         }
@@ -257,16 +255,16 @@ namespace SaiGame.Services
                 return (null, listError);
 
             List<EntityDefinitionData> definitions = new List<EntityDefinitionData>();
-            foreach (JToken json in JArray.Parse(result.Body))
+            foreach (SaiJson json in SaiJson.ParseArray(result.Body).Items)
             {
                 definitions.Add(new EntityDefinitionData
                 {
-                    id = (string)json["id"],
-                    entity_key = (string)json["entity_key"],
-                    entity_type = (string)json["entity_type"],
-                    name = (string)json["name"],
-                    rarity = (string)json["rarity"],
-                    is_active = (bool?)json["is_active"] ?? false,
+                    id = json["id"]?.AsString,
+                    entity_key = json["entity_key"]?.AsString,
+                    entity_type = json["entity_type"]?.AsString,
+                    name = json["name"]?.AsString,
+                    rarity = json["rarity"]?.AsString,
+                    is_active = json["is_active"]?.AsBool ?? false,
                 });
             }
             return (definitions, null);
@@ -279,7 +277,9 @@ namespace SaiGame.Services
                 return (null, error);
 
             string poolEndpoint = PoolEndpoint(gameId, poolUuid);
-            JObject body = new JObject { ["entity_definition_id"] = entityDefinitionId, ["weight"] = weight };
+            SaiJson body = SaiJson.NewObject();
+            body["entity_definition_id"] = entityDefinitionId;
+            body["weight"] = weight;
             (_, error) = await StudioSession.SendAuthorizedAsync("POST", poolEndpoint + "/entries", ToJson(body), PERMISSION_MANAGE);
             if (error != null)
                 return (null, error);
@@ -305,15 +305,13 @@ namespace SaiGame.Services
             string error = this.CheckReady(true, input, out string gameId);
             if (error != null)
                 return (null, error);
-            if (!TryBuildMetadata(input, out JObject metadata, out error))
+            if (!TryBuildMetadata(input, out SaiJson metadata, out error))
                 return (null, error);
 
-            JObject patchBody = new JObject
-            {
-                ["name"] = input.name ?? "",
-                ["description"] = input.description ?? "",
-                ["is_active"] = input.is_active,
-            };
+            SaiJson patchBody = SaiJson.NewObject();
+            patchBody["name"] = input.name ?? "";
+            patchBody["description"] = input.description ?? "";
+            patchBody["is_active"] = input.is_active;
             if (metadata != null)
                 patchBody["metadata"] = metadata;
 
@@ -356,14 +354,14 @@ namespace SaiGame.Services
             return null;
         }
 
-        private static bool TryBuildMetadata(EntityPoolInput input, out JObject metadata, out string error)
+        private static bool TryBuildMetadata(EntityPoolInput input, out SaiJson metadata, out string error)
         {
             metadata = null;
             error = null;
             try
             {
                 if (!string.IsNullOrWhiteSpace(input.metadata))
-                    metadata = JObject.Parse(input.metadata);
+                    metadata = SaiJson.ParseObject(input.metadata);
                 return true;
             }
             catch (Exception exception)
@@ -383,39 +381,40 @@ namespace SaiGame.Services
             return $"Pool {poolId} was created, but {step} failed: {error} Save this ID and use UpdateById.";
         }
 
-        private static string ToJson(JObject json)
+        private static string ToJson(SaiJson json)
         {
-            return json.ToString(Newtonsoft.Json.Formatting.None);
+            return json.ToJson();
         }
 
         /// <summary>GET returns the pool object itself with an entries array; metadata stays as raw JSON.</summary>
         private static EntityPoolData ParsePool(string body)
         {
-            JObject json = JObject.Parse(body);
+            SaiJson json = SaiJson.ParseObject(body);
             EntityPoolData pool = new EntityPoolData
             {
-                id = (string)json["id"],
-                game_id = (string)json["game_id"],
-                pool_key = (string)json["pool_key"],
-                name = (string)json["name"],
-                description = (string)json["description"],
-                metadata = json["metadata"] == null || json["metadata"].Type == JTokenType.Null
+                id = json["id"]?.AsString,
+                game_id = json["game_id"]?.AsString,
+                pool_key = json["pool_key"]?.AsString,
+                name = json["name"]?.AsString,
+                description = json["description"]?.AsString,
+                metadata = json["metadata"] == null || json["metadata"].IsNull
                     ? ""
-                    : json["metadata"].ToString(Newtonsoft.Json.Formatting.None),
-                is_active = (bool?)json["is_active"] ?? false,
+                    : json["metadata"].ToJson(),
+                is_active = json["is_active"]?.AsBool ?? false,
             };
-            if (json["entries"] is JArray entries)
+            SaiJson entries = json["entries"];
+            if (entries != null && entries.Kind == SaiJsonKind.Array)
             {
-                foreach (JToken entry in entries)
+                foreach (SaiJson entry in entries.Items)
                 {
                     pool.entries.Add(new EntityPoolEntryData
                     {
-                        id = (string)entry["id"],
-                        entity_definition_id = (string)entry["entity_definition_id"],
-                        weight = (int?)entry["weight"] ?? 0,
-                        entity_key = (string)entry["entity_key"],
-                        entity_type = (string)entry["entity_type"],
-                        entity_name = (string)entry["entity_name"],
+                        id = entry["id"]?.AsString,
+                        entity_definition_id = entry["entity_definition_id"]?.AsString,
+                        weight = entry["weight"]?.AsInt ?? 0,
+                        entity_key = entry["entity_key"]?.AsString,
+                        entity_type = entry["entity_type"]?.AsString,
+                        entity_name = entry["entity_name"]?.AsString,
                     });
                 }
             }
