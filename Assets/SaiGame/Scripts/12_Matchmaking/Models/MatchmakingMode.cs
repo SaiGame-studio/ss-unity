@@ -6,6 +6,8 @@ namespace SaiGame.Services
     [Serializable]
     public class MatchmakingMode
     {
+        public int player_count;
+        public string team_setup;
         public string game_rule;
         public string client_transport;
         public string mode_key;

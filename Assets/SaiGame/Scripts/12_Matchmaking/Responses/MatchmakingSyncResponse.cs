@@ -6,6 +6,9 @@ namespace SaiGame.Services
     [Serializable]
     public class MatchmakingSyncResponse
     {
+        public int player_count;
+        public string team_setup;
+        public string seat;
         public string game_rule;
         public string client_transport;
         public string state;

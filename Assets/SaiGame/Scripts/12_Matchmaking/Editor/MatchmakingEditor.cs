@@ -36,7 +36,7 @@ namespace SaiGame.Services
             EditorGUILayout.LabelField("party", state?.party != null ? state.party.party_id : "-");
             EditorGUILayout.LabelField("members", state?.party?.members != null ? state.party.members.Length.ToString() : "0");
             EditorGUILayout.LabelField("ticket", string.IsNullOrEmpty(state?.ticket_id) ? "-" : state.ticket_id);
-            EditorGUILayout.LabelField("match", string.IsNullOrEmpty(state?.match_id) ? "-" : $"{state.match_id} (team {state.team})");
+            EditorGUILayout.LabelField("match", string.IsNullOrEmpty(state?.match_id) ? "-" : $"{state.match_id} (seat {state.seat}, team {(string.IsNullOrEmpty(state.team) ? "-" : state.team)})");
             EditorGUILayout.LabelField("invite code", string.IsNullOrEmpty(this.matchmaking.LastInviteCode) ? "-" : this.matchmaking.LastInviteCode);
 
             if (!Application.isPlaying) return;

@@ -8,16 +8,17 @@ namespace SaiGame.Services
 {
     /// <summary>
     /// Party formation, public search and private matches over REST polling.
-    /// Turn-based games poll server-owned turns. API paths start with
+    /// HTTP matches poll the ordered public action log. API paths start with
     /// /api/v1/player/games/{game_id}/multiplayer.
     /// </summary>
     [DefaultExecutionOrder(-99)]
     public class Matchmaking : SaiBehaviour
     {
-        private const string TurnBasedRule = "turn_based";
-        public event Action<MatchTurnResponse> OnTurns;
-        private string turnMatch;
-        private long lastTurn;
+        public const string HttpTransport = "http";
+        /// <summary>Raised with each polled page of the current HTTP match's action log.</summary>
+        public event Action<MatchActionLogResponse> OnMatchActions;
+        private string actionMatch;
+        private long lastSeq;
         private int sessionGeneration;
 
         private const int MaxBackoffMs = 30000;
@@ -69,8 +70,8 @@ namespace SaiGame.Services
         {
             this.StopSync();
             this.sessionGeneration++;
-            this.turnMatch = null;
-            this.lastTurn = 0;
+            this.actionMatch = null;
+            this.lastSeq = 0;
             this.currentState = null;
             this.lastInviteCode = null;
         }
@@ -106,8 +107,8 @@ namespace SaiGame.Services
                 int waitMs = this.currentState != null && this.currentState.poll_after_ms > 0 ? this.currentState.poll_after_ms : 10000;
                 if (!this.syncInFlight)
                 {
-                    if (this.currentState?.state == "in_progress" && this.currentState.game_rule == TurnBasedRule)
-                        this.PollTurns(this.currentState.match_id);
+                    if (this.currentState?.state == "in_progress" && this.currentState.client_transport == HttpTransport)
+                        this.PollActions(this.currentState.match_id);
                     else this.Sync();
                 }
                 while (this.syncInFlight) yield return null;
@@ -281,43 +282,46 @@ namespace SaiGame.Services
             this.OnStateChanged?.Invoke(state);
         }
 
-        /// <summary>Reuse this request and its UUIDv7 on retry. Only send data visible to both players.</summary>
-        public void SubmitTurn(MatchTurnRequest request, Action<MatchTurnResponse> onSuccess, Action<string> onError = null)
+        /// <summary>
+        /// Polls, appends to or votes to finish the match action log. Reuse this request and its
+        /// UUIDv7 on retry. Only send data every player may see.
+        /// </summary>
+        public void SubmitAction(MatchActionRequest request, Action<MatchActionLogResponse> onSuccess, Action<string> onError = null)
         {
             int generation = this.sessionGeneration;
-            this.Request("POST", "/matches/turns", JsonUtility.ToJson(request), json =>
+            this.Request("POST", "/matches/actions", JsonUtility.ToJson(request), json =>
             {
                 if (generation == this.sessionGeneration)
-                    onSuccess?.Invoke(JsonUtility.FromJson<MatchTurnResponse>(json));
+                    onSuccess?.Invoke(JsonUtility.FromJson<MatchActionLogResponse>(json));
             }, onError);
         }
 
-        private void PollTurns(string matchId)
+        private void PollActions(string matchId)
         {
-            if (this.turnMatch != matchId)
+            if (this.actionMatch != matchId)
             {
-                this.turnMatch = matchId;
-                this.lastTurn = 0;
+                this.actionMatch = matchId;
+                this.lastSeq = 0;
             }
             this.syncInFlight = true;
             // JsonUtility emits empty strings for unset fields. A valid ID keeps poll requests portable.
-            var poll = new MatchTurnRequest { command = "poll", match_id = matchId, after = this.lastTurn,
+            var poll = new MatchActionRequest { command = "poll", match_id = matchId, after = this.lastSeq,
                 request_id = MatchmakingRequestId.New() };
-            this.SubmitTurn(poll, page =>
+            this.SubmitAction(poll, page =>
             {
                 this.syncInFlight = false;
                 this.failedPolls = 0;
                 if (this.currentState?.match_id != matchId) return;
-                this.OnTurns?.Invoke(page);
-                if (page.moves != null && page.moves.Length > 0)
-                    this.lastTurn = page.moves[page.moves.Length - 1].turn;
-                if (page.has_more) this.PollTurns(matchId);
+                this.OnMatchActions?.Invoke(page);
+                if (page.actions != null && page.actions.Length > 0)
+                    this.lastSeq = page.actions[page.actions.Length - 1].seq;
+                if (page.has_more) this.PollActions(matchId);
                 else if (page.state != "in_progress") this.Sync();
             }, error =>
             {
                 this.syncInFlight = false;
                 this.failedPolls++;
-                if (error != null && error.Contains("TURN_MATCH_NOT_FOUND")) this.Sync();
+                if (error != null && error.Contains("MATCH_ACTION_LOG_NOT_FOUND")) this.Sync();
             });
         }
 
