@@ -2,6 +2,7 @@ using System.IO;
 using UnityEngine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
+using UnityEditorInternal;
 using System;
 
 namespace SaiGame.Services
@@ -229,15 +230,24 @@ namespace SaiGame.Services
                 EnvAutoLoader.LoadEnvOnPlay = updated;
             }
 
-            GUI.enabled = !envExists;
-            if (GUILayout.Button(
-                new GUIContent("Create .env", "Creates .env at the project root from env.example.txt. Disabled when .env already exists."),
+            GUI.enabled = true;
+            if (envExists)
+            {
+                if (GUILayout.Button(
+                    new GUIContent("Open .env", "Opens .env at the project root in the external script editor."),
+                    EditorStyles.miniButton,
+                    GUILayout.Width(CREATE_ENV_BUTTON_WIDTH)))
+                {
+                    InternalEditorUtility.OpenFileAtLineExternal(EnvLoader.EnvFilePath, 1);
+                }
+            }
+            else if (GUILayout.Button(
+                new GUIContent("Create .env", "Creates .env at the project root from env.example.txt."),
                 EditorStyles.miniButton,
                 GUILayout.Width(CREATE_ENV_BUTTON_WIDTH)))
             {
                 this.CreateEnvFileFromExample(ENV_EXAMPLE_PATH, EnvLoader.EnvFilePath);
             }
-            GUI.enabled = true;
             EditorGUILayout.EndHorizontal();
 
             EditorGUI.indentLevel++;
