@@ -1,7 +1,5 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
-using System.Globalization;
 using UnityEngine;
 
 namespace SaiGame.Services
@@ -158,6 +156,20 @@ namespace SaiGame.Services
             this.Request("POST", "/parties/join", body, json => onSuccess?.Invoke(JsonUtility.FromJson<MatchmakingParty>(json)), onError);
         }
 
+        /// <summary>Lists open rooms of a room-style mode (newest first, at most 50).</summary>
+        public void ListRooms(string modeKey, Action<MatchmakingRoomsResponse> onSuccess, Action<string> onError = null)
+        {
+            this.Request("GET", "/rooms?mode_key=" + Uri.EscapeDataString(modeKey ?? ""), null,
+                json => onSuccess?.Invoke(JsonUtility.FromJson<MatchmakingRoomsResponse>(json)), onError);
+        }
+
+        /// <summary>Joins a room picked from ListRooms. Pass the same requestId when retrying.</summary>
+        public void JoinRoom(string roomId, Action<MatchmakingParty> onSuccess = null, Action<string> onError = null, string requestId = null)
+        {
+            string body = JsonUtility.ToJson(new JoinRoomRequest { request_id = requestId ?? MatchmakingRequestId.New(), room_id = roomId });
+            this.Request("POST", "/parties/join", body, json => onSuccess?.Invoke(JsonUtility.FromJson<MatchmakingParty>(json)), onError);
+        }
+
         public void SetReady(bool ready, Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null)
         {
             if (!this.TryParty(onError, out MatchmakingParty party)) return;
@@ -227,26 +239,6 @@ namespace SaiGame.Services
                 return;
             }
             this.Send("DELETE", "/tickets/" + this.currentState.ticket_id, null, this.Applied(onSuccess), onError);
-        }
-
-        /// <summary>
-        /// Starts a private match for the leader's ready party. Room settings are
-        /// accepted only when the mode owner allows them; null keeps the defaults.
-        /// </summary>
-        public void StartPrivateMatch(MatchmakingRoomSettings roomSettings = null, string gameplayRegion = null, string buildGroup = null,
-            Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null, string requestId = null)
-        {
-            if (!this.TryParty(onError, out MatchmakingParty party)) return;
-            List<string> parts = new List<string>
-            {
-                $"\"request_id\":\"{Escape(requestId ?? MatchmakingRequestId.New())}\"",
-                $"\"party_id\":\"{Escape(party.party_id)}\"",
-                $"\"roster_revision\":{party.roster_revision.ToString(CultureInfo.InvariantCulture)}"
-            };
-            if (roomSettings != null) parts.Add("\"room_settings\":" + roomSettings.ToJson());
-            if (!string.IsNullOrEmpty(gameplayRegion)) parts.Add($"\"gameplay_region\":\"{Escape(gameplayRegion)}\"");
-            if (!string.IsNullOrEmpty(buildGroup)) parts.Add($"\"build_group\":\"{Escape(buildGroup)}\"");
-            this.Send("POST", "/matches/private", "{" + string.Join(",", parts) + "}", this.Applied(onSuccess), onError);
         }
 
         // ── Helpers ─────────────────────────────────────────────────────────────

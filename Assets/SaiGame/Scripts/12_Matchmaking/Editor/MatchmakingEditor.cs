@@ -75,7 +75,6 @@ namespace SaiGame.Services
             if (GUILayout.Button("quick play")) this.matchmaking.QuickPlay(this.modeKey, this.gameplayRegion, this.buildGroup);
             if (GUILayout.Button("cancel search")) this.matchmaking.CancelSearch();
             EditorGUILayout.EndHorizontal();
-            if (GUILayout.Button("start private match")) this.matchmaking.StartPrivateMatch();
         }
 
         private void DrawSetupGuide()

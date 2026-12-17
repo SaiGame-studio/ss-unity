@@ -10,7 +10,13 @@ namespace SaiGame.Services
         public string team_setup;
         public string game_rule;
         public string client_transport;
+        /// <summary>Label only: "system" or "lua_script".</summary>
+        public string match_controller;
+        /// <summary>"pool": search and get paired. "room": create a room or join one from ListRooms.</summary>
+        public string matching_style;
         public string mode_key;
+        /// <summary>Display name set by the studio; it may change at any time, unlike mode_key.</summary>
+        public string mode_name;
         public int rules_version;
         public bool enabled;
         public bool private_enabled;
