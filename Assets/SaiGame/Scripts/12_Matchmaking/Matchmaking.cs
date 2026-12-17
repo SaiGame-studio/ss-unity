@@ -234,9 +234,12 @@ namespace SaiGame.Services
         }
 
         /// <summary>Joins a room picked from ListRooms. Pass the same requestId when retrying.</summary>
-        public void JoinRoom(string roomId, Action<MatchmakingParty> onSuccess = null, Action<string> onError = null, string requestId = null)
+        /// <summary>Joins a room from the room list. A private room also needs its room code.</summary>
+        public void JoinRoom(string roomId, Action<MatchmakingParty> onSuccess = null, Action<string> onError = null, string requestId = null,
+            string roomCode = null)
         {
-            string body = JsonUtility.ToJson(new JoinRoomRequest { request_id = requestId ?? MatchmakingRequestId.New(), room_id = roomId });
+            string body = JsonUtility.ToJson(new JoinRoomRequest { request_id = requestId ?? MatchmakingRequestId.New(), room_id = roomId,
+                invite_code = roomCode?.Trim() ?? "" });
             this.Request("POST", "/parties/join", body, json => onSuccess?.Invoke(JsonUtility.FromJson<MatchmakingParty>(json)), onError);
         }
 
@@ -245,6 +248,16 @@ namespace SaiGame.Services
             if (!this.TryParty(onError, out MatchmakingParty party)) return;
             this.Send("PUT", "/parties/current/ready", JsonUtility.ToJson(new PartyReadyRequest
             { party_id = party.party_id, roster_revision = party.roster_revision, ready = ready }), this.Applied(onSuccess), onError);
+        }
+
+        /// <summary>
+        /// Room leader only: starts the room's match once every other member is ready and the room
+        /// has enough players. Ready alone never starts a room; call this to start, automatically if the game wants.
+        /// </summary>
+        public void StartRoom(Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null)
+        {
+            if (!this.TryParty(onError, out MatchmakingParty party)) return;
+            this.Send("POST", "/parties/current/start", this.PartyRef(party), this.Applied(onSuccess), onError);
         }
 
         public void LeaveParty(Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null)
@@ -263,6 +276,14 @@ namespace SaiGame.Services
         {
             if (!this.TryParty(onError, out MatchmakingParty party)) return;
             this.Send("POST", "/parties/current/transfer-leader", this.Target(party, profileId), this.Applied(onSuccess), onError);
+        }
+
+        /// <summary>Room leader only: a private room stays listed but is joined only with its room code.</summary>
+        public void SetRoomPrivate(bool isPrivate, Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null)
+        {
+            if (!this.TryParty(onError, out MatchmakingParty party)) return;
+            this.Send("POST", "/parties/current/privacy", JsonUtility.ToJson(new PartyPrivacyRequest
+            { party_id = party.party_id, roster_revision = party.roster_revision, @private = isPrivate }), this.Applied(onSuccess), onError);
         }
 
         public void RotateInviteCode(Action<string> onSuccess = null, Action<string> onError = null)

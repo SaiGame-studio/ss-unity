@@ -8,5 +8,7 @@ namespace SaiGame.Services
     {
         public string request_id;
         public string room_id;
+        /// <summary>The room code; needed only to join a private room. Empty for a public one.</summary>
+        public string invite_code;
     }
 }

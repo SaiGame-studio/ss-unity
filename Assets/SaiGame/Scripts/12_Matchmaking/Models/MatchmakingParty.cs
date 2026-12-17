@@ -12,6 +12,8 @@ namespace SaiGame.Services
         public long roster_revision;
         public string state;
         public string invite_expires_at;
+        /// <summary>A private room stays in the room list but is joined only with its room code.</summary>
+        public bool @private;
         public MatchmakingPartyMember[] members;
     }
 }

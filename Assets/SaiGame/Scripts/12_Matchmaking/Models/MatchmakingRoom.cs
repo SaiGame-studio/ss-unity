@@ -13,6 +13,8 @@ namespace SaiGame.Services
         public int max_players;
         /// <summary>"forming" before the match starts, "assigned" while a running match still takes players.</summary>
         public string state;
+        /// <summary>A private room needs its room code to join; pass it to JoinRoom.</summary>
+        public bool @private;
         public string created_at;
     }
 }

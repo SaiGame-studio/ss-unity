@@ -23,6 +23,8 @@ namespace SaiGame.Services
         private Matchmaking matchmaking;
         private string modeKey = "";
         private string inviteCode = "";
+        // Room codes typed next to private rooms in the room list, by room ID.
+        private readonly Dictionary<string, string> roomCodes = new Dictionary<string, string>();
         private string memberCode = "";
         private string actionStatus = "No action yet";
         private bool? actionSucceeded;
@@ -210,26 +212,8 @@ namespace SaiGame.Services
                 if (ColorButton("List Rooms", SyncOnceColor, this.HasModeKey)) this.LoadRooms();
                 EditorGUILayout.EndHorizontal();
             }
+            // Room codes are typed next to private rooms in the room list.
             this.DrawRoomList(canCall);
-
-            EditorGUILayout.Space(2);
-            EditorGUILayout.LabelField("join by room code", EditorStyles.boldLabel);
-            this.inviteCode = EditorGUILayout.TextField("room code", this.inviteCode);
-            using (new EditorGUI.DisabledScope(!canCall))
-            {
-                EditorGUILayout.BeginHorizontal();
-                if (ColorButton("Join by Code", JoinColor, !string.IsNullOrWhiteSpace(this.inviteCode))) this.matchmaking.JoinParty(this.inviteCode, this.Done<MatchmakingParty>("Join party", true), this.Failed("Join party"));
-                if (ColorButton("Rotate Code", NotReadyColor, this.HasParty)) this.matchmaking.RotateInviteCode(this.Done<string>("Rotate invite code"), this.Failed("Rotate invite code"));
-                EditorGUILayout.EndHorizontal();
-
-                EditorGUILayout.Space(2);
-                EditorGUILayout.LabelField("in the room", EditorStyles.boldLabel);
-                EditorGUILayout.BeginHorizontal();
-                if (ColorButton("Ready", ReadyColor, this.HasParty)) this.matchmaking.SetReady(true, this.Done<MatchmakingSyncResponse>("Ready"), this.Failed("Ready"));
-                if (ColorButton("Unready", NotReadyColor, this.HasParty)) this.matchmaking.SetReady(false, this.Done<MatchmakingSyncResponse>("Unready"), this.Failed("Unready"));
-                if (ColorButton("Leave Room", StopColor, this.HasParty)) this.matchmaking.LeaveParty(this.Done<MatchmakingSyncResponse>("Leave party"), this.Failed("Leave party"));
-                EditorGUILayout.EndHorizontal();
-            }
         }
 
         private void DrawRoomList(bool canCall)
@@ -244,13 +228,23 @@ namespace SaiGame.Services
             foreach (MatchmakingRoom room in this.rooms)
             {
                 EditorGUILayout.BeginHorizontal();
-                EditorGUILayout.LabelField($"{room.room_id}", room.state == "assigned"
-                    ? $"{room.players}/{room.max_players} players, in match"
-                    : $"{room.players}/{room.max_players} players");
-                using (new EditorGUI.DisabledScope(!canCall))
+                string players = $"{room.players}/{room.max_players} players";
+                if (room.state == "assigned") players += ", in match";
+                if (room.@private) players += ", private";
+                EditorGUILayout.LabelField($"{room.room_id}", players);
+                // A private room is joined from the list with its room code, typed on its own line.
+                string code = null;
+                if (room.@private)
+                {
+                    this.roomCodes.TryGetValue(room.room_id, out code);
+                    code = EditorGUILayout.TextField(code ?? "", GUILayout.Width(90));
+                    this.roomCodes[room.room_id] = code;
+                }
+                using (new EditorGUI.DisabledScope(!canCall || (room.@private && string.IsNullOrWhiteSpace(code))))
                 {
                     if (GUILayout.Button("Join", EditorStyles.miniButton, GUILayout.Width(60)))
-                        this.matchmaking.JoinRoom(room.room_id, this.Done<MatchmakingParty>("Join room", true), this.Failed("Join room"));
+                        this.matchmaking.JoinRoom(room.room_id, this.Done<MatchmakingParty>("Join room", true), this.Failed("Join room"),
+                            roomCode: code);
                 }
                 EditorGUILayout.EndHorizontal();
             }
@@ -463,6 +457,17 @@ namespace SaiGame.Services
                     {
                         if (MiniColorButton("Ready", ReadyColor)) this.matchmaking.SetReady(true, this.Done<MatchmakingSyncResponse>("Ready"), this.Failed("Ready"));
                         if (MiniColorButton("Unready", NotReadyColor)) this.matchmaking.SetReady(false, this.Done<MatchmakingSyncResponse>("Unready"), this.Failed("Unready"));
+                        // In the Room tab, leaving the room sits with the player's own actions.
+                        if (this.styleTab == 1 && MiniColorButton("Leave Room", StopColor))
+                            this.matchmaking.LeaveParty(this.Done<MatchmakingSyncResponse>("Leave room"), this.Failed("Leave room"));
+                        // The room leader starts the match; the server never starts a room on its own.
+                        if (this.styleTab == 1 && member.IsLeader && MiniColorButton("Start Match", ReadyColor))
+                            this.matchmaking.StartRoom(this.Done<MatchmakingSyncResponse>("Start match", true), this.Failed("Start match"));
+                        // The room leader switches the room between public and private (code only).
+                        bool isPrivate = this.matchmaking.CurrentState?.party?.@private ?? false;
+                        if (this.styleTab == 1 && member.IsLeader && MiniColorButton(isPrivate ? "Make Public" : "Make Private", JoinColor))
+                            this.matchmaking.SetRoomPrivate(!isPrivate, this.Done<MatchmakingSyncResponse>(isPrivate ? "Make room public" : "Make room private", true),
+                                this.Failed(isPrivate ? "Make room public" : "Make room private"));
                     }
                 }
                 GUILayout.FlexibleSpace();
