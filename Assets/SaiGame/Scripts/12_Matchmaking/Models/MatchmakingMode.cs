@@ -16,6 +16,10 @@ namespace SaiGame.Services
         public string matching_style;
         /// <summary>Room style only: JoinParty with an invite code works when true. Pooling never uses codes.</summary>
         public bool allow_room_code;
+        /// <summary>When true, LeaveMatch also takes the player out of their party. False keeps the party together.</summary>
+        public bool leave_match_leaves_party;
+        /// <summary>When true, players may take empty seats of a running match until a finish vote starts.</summary>
+        public bool allow_join_in_progress;
         public string mode_key;
         /// <summary>Display name set by the studio; it may change at any time, unlike mode_key.</summary>
         public string mode_name;

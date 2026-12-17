@@ -67,9 +67,20 @@ namespace SaiGame.Services
             EditorGUILayout.LabelField("match", OrDash(state?.match_id));
             if (!string.IsNullOrEmpty(state?.match_id))
             {
-                // Seat and team on their own indented line under the match id.
+                // Seat, team and Leave Match on their own indented line under the match id.
                 EditorGUI.indentLevel++;
+                EditorGUILayout.BeginHorizontal();
                 EditorGUILayout.LabelField($"seat {OrDash(state.seat)}, team {OrDash(state.team)}");
+                using (new EditorGUI.DisabledScope(!Application.isPlaying))
+                {
+                    if (MiniColorButton("Finish Match", ReadyColor))
+                        this.matchmaking.FinishMatch(log => this.SetAction(FinishText(log), true), this.Failed("Finish match"));
+                    if (MiniColorButton("Leave Match", StopColor))
+                        this.matchmaking.LeaveMatch(this.Done<MatchActionLogResponse>("Leave match"), this.Failed("Leave match"));
+                }
+                EditorGUILayout.EndHorizontal();
+                MatchActionLogResponse log = this.matchmaking.LastMatchLog;
+                EditorGUILayout.LabelField(log != null && log.match_id == state.match_id ? MatchSizeText(log) : "players -, teams -");
                 EditorGUI.indentLevel--;
             }
             this.DrawInviteCode();
@@ -84,12 +95,13 @@ namespace SaiGame.Services
             {
                 EditorGUILayout.BeginHorizontal();
                 bool syncing = this.matchmaking.IsSyncing;
-                if (ColorButton(syncing ? "Stop Sync" : "Start Sync", syncing ? StopColor : SyncColor))
+                if (ColorButton(syncing ? "Stop Sync" : "Auto Sync", syncing ? StopColor : SyncColor))
                 {
                     if (syncing) this.matchmaking.StopSync();
                     else this.matchmaking.StartSync();
                 }
                 if (ColorButton("Sync Once", SyncOnceColor)) this.matchmaking.Sync();
+                if (ColorButton("Load Modes", SyncOnceColor, this.CanLoadModes)) this.LoadModes();
                 EditorGUILayout.EndHorizontal();
             }
 
@@ -232,7 +244,9 @@ namespace SaiGame.Services
             foreach (MatchmakingRoom room in this.rooms)
             {
                 EditorGUILayout.BeginHorizontal();
-                EditorGUILayout.LabelField($"{room.room_id}", $"{room.players}/{room.max_players} players");
+                EditorGUILayout.LabelField($"{room.room_id}", room.state == "assigned"
+                    ? $"{room.players}/{room.max_players} players, in match"
+                    : $"{room.players}/{room.max_players} players");
                 using (new EditorGUI.DisabledScope(!canCall))
                 {
                     if (GUILayout.Button("Join", EditorStyles.miniButton, GUILayout.Width(60)))
@@ -348,6 +362,23 @@ namespace SaiGame.Services
         private Action<string> Failed(string action) => error =>
             this.SetAction($"{action} failed ({DateTime.Now:HH:mm:ss}): {error}", false);
 
+        /// <summary>The finish vote result: completed, or which seats have confirmed so far.</summary>
+        /// <summary>Players still seated out of the seats dealt, and the match's teams.</summary>
+        private static string MatchSizeText(MatchActionLogResponse log)
+        {
+            int seated = log.player_count - (log.left_seats?.Length ?? 0);
+            string teams = log.team_setup == "neutral" ? "no teams" : log.team_setup == "coop" ? "1 team (coop)" : $"{log.team_count} teams";
+            return $"players {seated}/{log.player_count}, {teams}";
+        }
+
+        private static string FinishText(MatchActionLogResponse log)
+        {
+            string time = DateTime.Now.ToString("HH:mm:ss");
+            if (log != null && log.state != "in_progress") return $"Finish match: OK, match {log.state} ({time})";
+            string seats = log?.finish_seats != null && log.finish_seats.Length > 0 ? string.Join(", ", log.finish_seats) : "-";
+            return $"Finish match: voted, waiting for the other players (confirmed seats: {seats}) ({time})";
+        }
+
         private void SetAction(string status, bool succeeded)
         {
             this.actionStatus = status;
@@ -454,8 +485,8 @@ namespace SaiGame.Services
         /// <summary>Enabled modes, fetched only when Load Modes is clicked. Use copies a mode key into the field.</summary>
         private void DrawModes()
         {
+            // Load Modes sits on the sync row above.
             EditorGUILayout.LabelField("modes", EditorStyles.boldLabel);
-            if (ColorButton("Load Modes", SyncOnceColor, this.CanLoadModes)) this.LoadModes();
             EditorGUILayout.LabelField("status", this.modesStatus);
             if (this.modes == null || this.modes.Length == 0) return;
 

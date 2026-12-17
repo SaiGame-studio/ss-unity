@@ -20,6 +20,9 @@ namespace SaiGame.Services
         public event Action<MatchActionLogResponse> OnMatchActions;
         private string actionMatch;
         private long lastSeq;
+        // Seats that had left the current match at the last poll; a change triggers one sync.
+        private int knownLeftSeats;
+        private MatchActionLogResponse lastMatchLog;
         private int sessionGeneration;
 
         private const int MaxBackoffMs = 30000;
@@ -53,6 +56,8 @@ namespace SaiGame.Services
 
         public MatchmakingSyncResponse CurrentState => this.currentState;
         public string LastInviteCode => this.lastInviteCode;
+        /// <summary>The latest action log page of the current match, or null before the first poll.</summary>
+        public MatchActionLogResponse LastMatchLog => this.lastMatchLog;
         /// <summary>This player's personal code, loaded by GetPlayerCode. Empty until then.</summary>
         public string PlayerCode => this.playerCode;
         /// <summary>Members of the current party (leader first, then join order). Empty without a party.</summary>
@@ -111,6 +116,7 @@ namespace SaiGame.Services
             this.StopSync();
             this.sessionGeneration++;
             this.actionMatch = null;
+            this.lastMatchLog = null;
             this.lastSeq = 0;
             this.currentState = null;
             this.hasState = false;
@@ -372,6 +378,54 @@ namespace SaiGame.Services
         }
 
         /// <summary>
+        /// Leaves the current match on purpose and frees this player's seat. When the mode's
+        /// leave_match_leaves_party is on, the server also takes the player out of their party; otherwise
+        /// they stay in it until the party returns to forming. Then sync refreshes the state.
+        /// </summary>
+        public void LeaveMatch(Action<MatchActionLogResponse> onSuccess = null, Action<string> onError = null)
+        {
+            string matchId = this.currentState?.match_id;
+            if (string.IsNullOrEmpty(matchId))
+            {
+                Fail(nameof(LeaveMatch), "precondition", "No current match. Sync first.", onError);
+                return;
+            }
+            // JsonUtility emits empty strings for unset fields, and the server cannot parse "" as a request ID.
+            var leave = new MatchActionRequest { command = "leave", match_id = matchId, request_id = MatchmakingRequestId.New() };
+            this.SubmitAction(leave, log =>
+            {
+                this.Sync();
+                onSuccess?.Invoke(log);
+            }, onError);
+        }
+
+        /// <summary>
+        /// Votes to finish the current match. The match completes once every player still in it has
+        /// voted; until then the response lists the seats that confirmed (finish_seats). A finish vote
+        /// must carry the log's next sequence number, so this polls first and votes with it.
+        /// </summary>
+        public void FinishMatch(Action<MatchActionLogResponse> onSuccess = null, Action<string> onError = null)
+        {
+            string matchId = this.currentState?.match_id;
+            if (string.IsNullOrEmpty(matchId))
+            {
+                Fail(nameof(FinishMatch), "precondition", "No current match. Sync first.", onError);
+                return;
+            }
+            // JsonUtility emits empty strings for unset fields, and the server cannot parse "" as a request ID.
+            var poll = new MatchActionRequest { command = "poll", match_id = matchId, after = this.lastSeq, request_id = MatchmakingRequestId.New() };
+            this.SubmitAction(poll, page =>
+            {
+                var finish = new MatchActionRequest { command = "finish", match_id = matchId, seq = page.next_seq, request_id = MatchmakingRequestId.New() };
+                this.SubmitAction(finish, log =>
+                {
+                    this.Sync();
+                    onSuccess?.Invoke(log);
+                }, onError);
+            }, onError);
+        }
+
+        /// <summary>
         /// Polls, appends to or votes to finish the match action log. Reuse this request and its
         /// UUIDv7 on retry. Only send data every player may see.
         /// </summary>
@@ -391,6 +445,8 @@ namespace SaiGame.Services
             {
                 this.actionMatch = matchId;
                 this.lastSeq = 0;
+                this.knownLeftSeats = 0;
+                this.lastMatchLog = null;
             }
             this.syncInFlight = true;
             // JsonUtility emits empty strings for unset fields. A valid ID keeps poll requests portable.
@@ -401,11 +457,16 @@ namespace SaiGame.Services
                 this.syncInFlight = false;
                 this.failedPolls = 0;
                 if (this.currentState?.match_id != matchId) return;
+                this.lastMatchLog = page;
                 this.OnMatchActions?.Invoke(page);
                 if (page.actions != null && page.actions.Length > 0)
                     this.lastSeq = page.actions[page.actions.Length - 1].seq;
+                // A player who leaves the match also leaves their party: sync once so the roster updates.
+                int left = page.left_seats?.Length ?? 0;
+                bool someoneLeft = left != this.knownLeftSeats;
+                this.knownLeftSeats = left;
                 if (page.has_more) this.PollActions(matchId);
-                else if (page.state != "in_progress") this.Sync();
+                else if (page.state != "in_progress" || someoneLeft) this.Sync();
             }, error =>
             {
                 this.syncInFlight = false;

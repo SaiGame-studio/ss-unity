@@ -10,7 +10,10 @@ namespace SaiGame.Services
     public class MatchActionLogResponse
     {
         public string match_id, state, game_rule, team_setup, seat, team, expires_at;
+        /// <summary>Seats the match has dealt, including seats that left.</summary>
         public int player_count;
+        /// <summary>Teams of a versus match, 1 for coop and 0 for neutral.</summary>
+        public int team_count;
         public long next_seq;
         public string finish_seat, finish_team;
         public string[] finish_seats;
