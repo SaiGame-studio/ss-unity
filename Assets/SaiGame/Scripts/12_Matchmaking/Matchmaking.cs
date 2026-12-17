@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Runtime.CompilerServices;
 using UnityEngine;
 
 namespace SaiGame.Services
@@ -34,6 +35,11 @@ namespace SaiGame.Services
         [SerializeField] protected MatchmakingSyncResponse currentState;
         [SerializeField] protected string lastInviteCode;
 
+        // Unity creates serialized class fields itself, so currentState is never null: this marks a real server state.
+        private bool hasState;
+        private string syncStatus = "Not synced";
+        private bool? syncSucceeded;
+
         private Coroutine syncLoop;
         private bool syncInFlight;
         private int failedPolls;
@@ -41,6 +47,10 @@ namespace SaiGame.Services
         public MatchmakingSyncResponse CurrentState => this.currentState;
         public string LastInviteCode => this.lastInviteCode;
         public bool IsSyncing => this.syncLoop != null;
+        /// <summary>Result of the latest sync: in progress, succeeded with the state, or failed with the reason.</summary>
+        public string SyncStatus => this.syncStatus;
+        /// <summary>True after a successful sync, false after a failed one, null before the first result.</summary>
+        public bool? SyncSucceeded => this.syncSucceeded;
 
         private static string BasePath => $"/api/v1/player/games/{SaiServer.Instance.GameId}/multiplayer";
 
@@ -71,7 +81,9 @@ namespace SaiGame.Services
             this.actionMatch = null;
             this.lastSeq = 0;
             this.currentState = null;
+            this.hasState = false;
             this.lastInviteCode = null;
+            this.SetSyncStatus("Not synced", null);
         }
 
         // ── Sync loop ───────────────────────────────────────────────────────────
@@ -86,6 +98,7 @@ namespace SaiGame.Services
         {
             if (this.syncLoop != null) return;
             this.syncLoop = StartCoroutine(this.SyncLoop());
+            LogInfo(nameof(StartSync), "sync loop started");
         }
 
         /// <summary>Stops polling, for example after connecting to the game session.</summary>
@@ -95,6 +108,7 @@ namespace SaiGame.Services
             StopCoroutine(this.syncLoop);
             this.syncLoop = null;
             this.syncInFlight = false;
+            LogInfo(nameof(StopSync), "sync loop stopped");
         }
 
         private IEnumerator SyncLoop()
@@ -122,13 +136,29 @@ namespace SaiGame.Services
         /// <summary>Reads the caller's current party, ticket or match once.</summary>
         public void Sync(Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null)
         {
-            long known = this.currentState != null ? this.currentState.version : -1;
+            long known = this.hasState ? this.currentState.version : -1;
             string body = known >= 0 ? JsonUtility.ToJson(new MatchmakingSyncRequest { known_version = known }) : "";
             this.syncInFlight = true;
+            this.SetSyncStatus("Syncing...", this.syncSucceeded);
             int generation = this.sessionGeneration;
             this.Send("POST", "/sync", body,
-                state => { if (generation != this.sessionGeneration) return; this.syncInFlight = false; this.failedPolls = 0; this.ApplyState(state); onSuccess?.Invoke(this.currentState); },
-                error => { this.syncInFlight = false; this.failedPolls++; onError?.Invoke(error); });
+                state =>
+                {
+                    if (generation != this.sessionGeneration) return;
+                    this.syncInFlight = false;
+                    this.failedPolls = 0;
+                    this.ApplyState(state);
+                    string change = state.unchanged ? "unchanged" : "updated";
+                    this.SetSyncStatus($"Synced at {DateTime.Now:HH:mm:ss}: {this.currentState.state} (version {this.currentState.version}, {change})", true);
+                    onSuccess?.Invoke(this.currentState);
+                },
+                error =>
+                {
+                    this.syncInFlight = false;
+                    this.failedPolls++;
+                    this.SetSyncStatus($"Sync failed at {DateTime.Now:HH:mm:ss}: {error}", false);
+                    onError?.Invoke(error);
+                });
         }
 
         // ── Modes and party ─────────────────────────────────────────────────────
@@ -235,7 +265,7 @@ namespace SaiGame.Services
         {
             if (this.currentState == null || string.IsNullOrEmpty(this.currentState.ticket_id))
             {
-                onError?.Invoke("No active search. Sync first.");
+                Fail(nameof(CancelSearch), "precondition", "No active search. Sync first.", onError);
                 return;
             }
             this.Send("DELETE", "/tickets/" + this.currentState.ticket_id, null, this.Applied(onSuccess), onError);
@@ -243,11 +273,11 @@ namespace SaiGame.Services
 
         // ── Helpers ─────────────────────────────────────────────────────────────
 
-        private bool TryParty(Action<string> onError, out MatchmakingParty party)
+        private bool TryParty(Action<string> onError, out MatchmakingParty party, [CallerMemberName] string action = "")
         {
             party = this.currentState?.party;
             if (party != null && !string.IsNullOrEmpty(party.party_id)) return true;
-            onError?.Invoke("No current party. Sync first.");
+            Fail(action, "precondition", "No current party. Sync first.", onError);
             return false;
         }
 
@@ -265,12 +295,13 @@ namespace SaiGame.Services
 
         private void ApplyState(MatchmakingSyncResponse state)
         {
-            if (state.unchanged && this.currentState != null)
+            if (state.unchanged && this.hasState)
             {
                 this.currentState.poll_after_ms = state.poll_after_ms;
                 return;
             }
             this.currentState = state;
+            this.hasState = true;
             this.OnStateChanged?.Invoke(state);
         }
 
@@ -317,31 +348,41 @@ namespace SaiGame.Services
             });
         }
 
-        private void Send(string method, string path, string body, Action<MatchmakingSyncResponse> onSuccess, Action<string> onError)
+        private void Send(string method, string path, string body, Action<MatchmakingSyncResponse> onSuccess, Action<string> onError,
+            [CallerMemberName] string action = "")
         {
-            this.Request(method, path, body, json => onSuccess?.Invoke(JsonUtility.FromJson<MatchmakingSyncResponse>(json)), onError);
+            this.Request(method, path, body, json => onSuccess?.Invoke(JsonUtility.FromJson<MatchmakingSyncResponse>(json)), onError, action);
         }
 
-        private void Request(string method, string path, string body, Action<string> onSuccess, Action<string> onError)
+        private void Request(string method, string path, string body, Action<string> onSuccess, Action<string> onError,
+            [CallerMemberName] string action = "")
         {
             if (SaiServer.Instance == null || !SaiServer.Instance.IsAuthenticated)
             {
-                onError?.Invoke("Not authenticated! Please login first.");
+                Fail(action, "auth", "Not authenticated! Please login first.", onError);
                 return;
             }
             Action<string> fail = error =>
             {
                 this.OnRequestFailure?.Invoke(error);
-                if (SaiServer.Instance.ShowCallbackLog)
-                    Debug.LogWarning($"[Matchmaking] {method} {path} failed | {error}");
-                onError?.Invoke(error);
+                Fail(action, $"network {method} {path}", error, onError);
                 // The player already has an active match: load it so the game can rejoin.
                 if (path != "/sync" && error != null && error.Contains("\"MATCH_ALREADY_ASSIGNED\"")) this.Sync();
             };
             Action<string> ok = json =>
             {
-                try { onSuccess?.Invoke(json); }
-                catch (Exception e) { fail($"Parse matchmaking response error: {e.Message}"); }
+                try
+                {
+                    if (SaiServer.Instance != null && SaiServer.Instance.ShowCallbackLog)
+                        Debug.Log($"<color=#66CCFF>[Matchmaking] {action}</color> → <b><color=#00FF88>onSuccess</color></b> callback | Matchmaking.cs › {action} | {method} {path}");
+                    onSuccess?.Invoke(json);
+                }
+                catch (Exception e)
+                {
+                    string parseError = $"Parse matchmaking response error: {e.Message}";
+                    this.OnRequestFailure?.Invoke(parseError);
+                    Fail(action, "parse", parseError, onError);
+                }
             };
             string endpoint = BasePath + path;
             IEnumerator call;
@@ -353,6 +394,25 @@ namespace SaiGame.Services
                 default: call = SaiServer.Instance.PostRequest(endpoint, body ?? "", ok, fail); break;
             }
             StartCoroutine(call);
+        }
+
+        private void SetSyncStatus(string status, bool? succeeded)
+        {
+            this.syncStatus = status;
+            this.syncSucceeded = succeeded;
+        }
+
+        private static void Fail(string action, string reason, string error, Action<string> onError)
+        {
+            if (SaiServer.Instance != null && SaiServer.Instance.ShowCallbackLog)
+                Debug.LogWarning($"<color=#66CCFF>[Matchmaking] {action}</color> → <b><color=#FF4444>onError</color></b> callback ({reason}) | Matchmaking.cs › {action} | {error}");
+            onError?.Invoke(error);
+        }
+
+        private static void LogInfo(string action, string message)
+        {
+            if (SaiServer.Instance != null && SaiServer.Instance.ShowCallbackLog)
+                Debug.Log($"<color=#66CCFF>[Matchmaking] {action}</color> | Matchmaking.cs › {action} | {message}");
         }
 
         private static string Escape(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
