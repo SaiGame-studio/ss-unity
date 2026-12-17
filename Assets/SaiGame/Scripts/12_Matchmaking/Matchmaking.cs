@@ -1,7 +1,9 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace SaiGame.Services
 {
@@ -28,12 +30,15 @@ namespace SaiGame.Services
         public event Action<string> OnRequestFailure;
 
         [Header("Sync Loop")]
-        [Tooltip("Start polling sync automatically after login.")]
-        [SerializeField] protected bool autoSyncOnLogin = false;
+        [Tooltip("Start polling sync automatically once GamerProgress is loaded (fetched or created).")]
+        [FormerlySerializedAs("autoSyncOnLogin")]
+        [SerializeField] protected bool autoSyncOnGamerProgressLoaded = false;
 
         [Header("Current State")]
         [SerializeField] protected MatchmakingSyncResponse currentState;
         [SerializeField] protected string lastInviteCode;
+        [Tooltip("Members of the current party: role, ready status and profile id. Rebuilt after every state change.")]
+        [SerializeField] protected List<MatchmakingMemberStatus> members = new List<MatchmakingMemberStatus>();
 
         // Unity creates serialized class fields itself, so currentState is never null: this marks a real server state.
         private bool hasState;
@@ -46,6 +51,8 @@ namespace SaiGame.Services
 
         public MatchmakingSyncResponse CurrentState => this.currentState;
         public string LastInviteCode => this.lastInviteCode;
+        /// <summary>Members of the current party (leader first, then join order). Empty without a party.</summary>
+        public IReadOnlyList<MatchmakingMemberStatus> Members => this.members;
         public bool IsSyncing => this.syncLoop != null;
         /// <summary>Result of the latest sync: in progress, succeeded with the state, or failed with the reason.</summary>
         public string SyncStatus => this.syncStatus;
@@ -57,21 +64,42 @@ namespace SaiGame.Services
         protected override void LoadComponents()
         {
             base.LoadComponents();
+            GamerProgress gamerProgress = SaiServer.Instance?.GamerProgress;
+            if (gamerProgress != null)
+            {
+                gamerProgress.OnGetProgressSuccess -= this.HandleGamerProgressLoaded;
+                gamerProgress.OnGetProgressSuccess += this.HandleGamerProgressLoaded;
+                gamerProgress.OnCreateProgressSuccess -= this.HandleGamerProgressLoaded;
+                gamerProgress.OnCreateProgressSuccess += this.HandleGamerProgressLoaded;
+            }
             if (SaiServer.Instance?.SaiAuth == null) return;
+            SaiServer.Instance.SaiAuth.OnLoginSuccess -= this.HandleLoginSuccess;
             SaiServer.Instance.SaiAuth.OnLoginSuccess += this.HandleLoginSuccess;
+            SaiServer.Instance.SaiAuth.OnLogoutSuccess -= this.HandleLogoutSuccess;
             SaiServer.Instance.SaiAuth.OnLogoutSuccess += this.HandleLogoutSuccess;
         }
 
         protected virtual void OnDestroy()
         {
+            GamerProgress gamerProgress = SaiServer.Instance?.GamerProgress;
+            if (gamerProgress != null)
+            {
+                gamerProgress.OnGetProgressSuccess -= this.HandleGamerProgressLoaded;
+                gamerProgress.OnCreateProgressSuccess -= this.HandleGamerProgressLoaded;
+            }
             if (SaiServer.Instance?.SaiAuth == null) return;
             SaiServer.Instance.SaiAuth.OnLoginSuccess -= this.HandleLoginSuccess;
             SaiServer.Instance.SaiAuth.OnLogoutSuccess -= this.HandleLogoutSuccess;
         }
 
+        /// <summary>Kept as an override point. Auto sync now waits for GamerProgress, because the server rejects player calls before it is loaded.</summary>
         protected virtual void HandleLoginSuccess(LoginResponse response)
         {
-            if (this.autoSyncOnLogin) this.StartSync();
+        }
+
+        protected virtual void HandleGamerProgressLoaded(GamerProgressData data)
+        {
+            if (this.autoSyncOnGamerProgressLoaded) this.StartSync();
         }
 
         protected virtual void HandleLogoutSuccess()
@@ -83,6 +111,7 @@ namespace SaiGame.Services
             this.currentState = null;
             this.hasState = false;
             this.lastInviteCode = null;
+            this.members.Clear();
             this.SetSyncStatus("Not synced", null);
         }
 
@@ -302,6 +331,7 @@ namespace SaiGame.Services
             }
             this.currentState = state;
             this.hasState = true;
+            this.RebuildMembers();
             this.OnStateChanged?.Invoke(state);
         }
 
@@ -394,6 +424,26 @@ namespace SaiGame.Services
                 default: call = SaiServer.Instance.PostRequest(endpoint, body ?? "", ok, fail); break;
             }
             StartCoroutine(call);
+        }
+
+        private void RebuildMembers()
+        {
+            this.members.Clear();
+            MatchmakingParty party = this.currentState?.party;
+            if (party?.members == null) return;
+            foreach (MatchmakingPartyMember member in party.members)
+            {
+                if (member == null) continue;
+                bool leader = member.profile_id == party.leader_profile_id;
+                MatchmakingMemberStatus row = new MatchmakingMemberStatus
+                {
+                    role = leader ? MatchmakingMemberStatus.RoleLeader : MatchmakingMemberStatus.RoleMember,
+                    status = member.ready ? MatchmakingMemberStatus.StatusReady : MatchmakingMemberStatus.StatusNotReady,
+                    profile_id = member.profile_id,
+                };
+                if (leader) this.members.Insert(0, row);
+                else this.members.Add(row);
+            }
         }
 
         private void SetSyncStatus(string status, bool? succeeded)
