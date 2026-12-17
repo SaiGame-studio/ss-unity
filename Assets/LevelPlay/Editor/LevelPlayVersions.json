@@ -2936,7 +2936,7 @@
       }
     },
     "Line": {
-      "displayName": "Line",
+      "displayName": "LY Ads Network",
       "dependencyXmlURL": "https://s3.amazonaws.com/ssa.public/Dependencies-xmls/Line/${VERSION}/ISLineAdapterDependencies.xml",
       "dependencyXmlFileName": "ISLineAdapterDependencies.xml",
       "SKAdNetworkIdXmlURL": "https://s3.amazonaws.com/ssa.public/Unity/SKAdNetwork-IDs/All/skadnetworks.line.plist.xml",
@@ -6406,7 +6406,7 @@
       }
     },
     "Voodoo": {
-      "displayName": "Voodoo",
+      "displayName": "Helix",
       "dependencyXmlURL": "https://s3.amazonaws.com/ssa.public/Dependencies-xmls/Voodoo/${VERSION}/ISVoodooAdapterDependencies.xml",
       "dependencyXmlFileName": "ISVoodooAdapterDependencies.xml",
       "SKAdNetworkIdXmlURL": "https://s3.amazonaws.com/ssa.public/Unity/SKAdNetwork-IDs/All/skadnetworks.voodoo.plist.xml",

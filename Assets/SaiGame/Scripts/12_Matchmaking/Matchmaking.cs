@@ -37,6 +37,8 @@ namespace SaiGame.Services
         [Header("Current State")]
         [SerializeField] protected MatchmakingSyncResponse currentState;
         [SerializeField] protected string lastInviteCode;
+        [Tooltip("This player's reusable personal code for this game. A party leader types it to add this player.")]
+        [SerializeField] protected string playerCode;
         [Tooltip("Members of the current party: role, ready status and profile id. Rebuilt after every state change.")]
         [SerializeField] protected List<MatchmakingMemberStatus> members = new List<MatchmakingMemberStatus>();
 
@@ -51,6 +53,8 @@ namespace SaiGame.Services
 
         public MatchmakingSyncResponse CurrentState => this.currentState;
         public string LastInviteCode => this.lastInviteCode;
+        /// <summary>This player's personal code, loaded by GetPlayerCode. Empty until then.</summary>
+        public string PlayerCode => this.playerCode;
         /// <summary>Members of the current party (leader first, then join order). Empty without a party.</summary>
         public IReadOnlyList<MatchmakingMemberStatus> Members => this.members;
         public bool IsSyncing => this.syncLoop != null;
@@ -111,6 +115,7 @@ namespace SaiGame.Services
             this.currentState = null;
             this.hasState = false;
             this.lastInviteCode = null;
+            this.playerCode = null;
             this.members.Clear();
             this.SetSyncStatus("Not synced", null);
         }
@@ -262,6 +267,27 @@ namespace SaiGame.Services
                 this.lastInviteCode = JsonUtility.FromJson<InviteCodeResponse>(json).invite_code;
                 onSuccess?.Invoke(this.lastInviteCode);
             }, onError);
+        }
+
+        /// <summary>Loads this player's reusable personal code, creating it on first use. Share it so a leader can add you.</summary>
+        public void GetPlayerCode(Action<string> onSuccess = null, Action<string> onError = null)
+        {
+            this.Request("GET", "/player-code", null, json =>
+            {
+                this.playerCode = JsonUtility.FromJson<PlayerCodeResponse>(json).player_code;
+                onSuccess?.Invoke(this.playerCode);
+            }, onError);
+        }
+
+        /// <summary>
+        /// Leader only: adds the player who owns a personal code, even one kicked before.
+        /// A player who is alone leaves their own party or search; one with others or in a match is refused.
+        /// </summary>
+        public void AddMemberByCode(string playerCode, Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null)
+        {
+            if (!this.TryParty(onError, out MatchmakingParty party)) return;
+            this.Send("POST", "/parties/current/add-member", JsonUtility.ToJson(new AddMemberRequest
+            { party_id = party.party_id, roster_revision = party.roster_revision, player_code = playerCode?.Trim() }), this.Applied(onSuccess), onError);
         }
 
         // ── Search and private matches ──────────────────────────────────────────

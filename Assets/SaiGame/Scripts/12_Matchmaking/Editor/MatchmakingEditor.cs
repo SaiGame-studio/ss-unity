@@ -23,6 +23,7 @@ namespace SaiGame.Services
         private Matchmaking matchmaking;
         private string modeKey = "";
         private string inviteCode = "";
+        private string memberCode = "";
         private string gameplayRegion = "";
         private string buildGroup = "";
         private int styleTab;
@@ -62,6 +63,7 @@ namespace SaiGame.Services
             EditorGUILayout.LabelField("ticket", string.IsNullOrEmpty(state?.ticket_id) ? "-" : state.ticket_id);
             EditorGUILayout.LabelField("match", string.IsNullOrEmpty(state?.match_id) ? "-" : $"{state.match_id} (seat {state.seat}, team {(string.IsNullOrEmpty(state.team) ? "-" : state.team)})");
             this.DrawInviteCode();
+            this.DrawPlayerCode();
 
             // Buttons stay visible; they call the server, so they only work in Play mode.
             bool canCall = Application.isPlaying;
@@ -144,6 +146,13 @@ namespace SaiGame.Services
                 if (ColorButton("Join by Code", JoinColor, !string.IsNullOrWhiteSpace(this.inviteCode))) this.matchmaking.JoinParty(this.inviteCode, _ => this.matchmaking.Sync());
                 if (ColorButton("Rotate Code", NotReadyColor, this.HasParty)) this.matchmaking.RotateInviteCode();
                 EditorGUILayout.EndHorizontal();
+            }
+            // The leader adds a friend with the friend's personal player code, even one kicked before.
+            this.memberCode = EditorGUILayout.TextField("member player code", this.memberCode);
+            using (new EditorGUI.DisabledScope(!canCall))
+            {
+                if (ColorButton("Add by Code", JoinColor, this.HasParty && !string.IsNullOrWhiteSpace(this.memberCode)))
+                    this.matchmaking.AddMemberByCode(this.memberCode);
                 EditorGUILayout.BeginHorizontal();
                 if (ColorButton("Ready", ReadyColor, this.HasParty)) this.matchmaking.SetReady(true);
                 if (ColorButton("Unready", NotReadyColor, this.HasParty)) this.matchmaking.SetReady(false);
@@ -336,11 +345,6 @@ namespace SaiGame.Services
             GUIStyle notReadyStyle = new GUIStyle(EditorStyles.label);
             notReadyStyle.normal.textColor = SyncFailedTextColor;
 
-            // Only the leader may transfer leadership or remove a member, and never to or from itself.
-            bool selfIsLeader = false;
-            for (int i = 0; i < total; i++)
-                if (members[i].IsLeader && !string.IsNullOrEmpty(selfId) && members[i].profile_id == selfId) selfIsLeader = true;
-
             EditorGUI.indentLevel++;
             for (int i = 0; i < total; i++)
             {
@@ -354,27 +358,19 @@ namespace SaiGame.Services
                 EditorGUILayout.SelectableLabel(id, GUILayout.Height(EditorGUIUtility.singleLineHeight));
                 EditorGUILayout.EndHorizontal();
 
-                // Line 2: "You" on the local player's line, then the leader's actions (disabled on the leader's own line).
-                if (selfIsLeader || isSelf)
-                {
-                    EditorGUILayout.BeginHorizontal();
-                    GUILayout.Space((EditorGUI.indentLevel + 1) * 15f);
-                    if (isSelf)
-                        GUILayout.Label("You", EditorStyles.boldLabel, GUILayout.ExpandWidth(false));
-                    if (selfIsLeader)
-                    {
-                        using (new EditorGUI.DisabledScope(isSelf))
-                        {
-                            string target = member.profile_id;
-                            if (MiniColorButton("Kick", StopColor))
-                                this.matchmaking.RemoveMember(target, _ => this.matchmaking.Sync());
-                            if (MiniColorButton("Transfer Leader", NotReadyColor))
-                                this.matchmaking.TransferLeader(target, _ => this.matchmaking.Sync());
-                        }
-                    }
-                    GUILayout.FlexibleSpace();
-                    EditorGUILayout.EndHorizontal();
-                }
+                // Line 2: "You" on the local player's line, then Kick and Transfer Leader on every line.
+                // They stay enabled for any caller and target so the server's leader and self checks can be tested.
+                EditorGUILayout.BeginHorizontal();
+                GUILayout.Space((EditorGUI.indentLevel + 1) * 15f);
+                if (isSelf)
+                    GUILayout.Label("You", EditorStyles.boldLabel, GUILayout.ExpandWidth(false));
+                string target = member.profile_id;
+                if (MiniColorButton("Kick", StopColor))
+                    this.matchmaking.RemoveMember(target, _ => this.matchmaking.Sync());
+                if (MiniColorButton("Transfer Leader", NotReadyColor))
+                    this.matchmaking.TransferLeader(target, _ => this.matchmaking.Sync());
+                GUILayout.FlexibleSpace();
+                EditorGUILayout.EndHorizontal();
                 EditorGUILayout.Space(2);
             }
             EditorGUI.indentLevel--;
@@ -470,6 +466,29 @@ namespace SaiGame.Services
             string code = this.matchmaking.LastInviteCode;
             EditorGUILayout.BeginHorizontal();
             EditorGUILayout.LabelField("invite code", OrDash(code));
+            // Same action as the Rotate Code button below.
+            using (new EditorGUI.DisabledScope(!Application.isPlaying || !this.HasParty))
+            {
+                if (MiniColorButton("Rotate", NotReadyColor)) this.matchmaking.RotateInviteCode();
+            }
+            using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(code)))
+            {
+                if (GUILayout.Button("Copy", EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
+                    EditorGUIUtility.systemCopyBuffer = code;
+            }
+            EditorGUILayout.EndHorizontal();
+        }
+
+        /// <summary>This player's personal code, loaded only with the Get button, with a small Copy button.</summary>
+        private void DrawPlayerCode()
+        {
+            string code = this.matchmaking.PlayerCode;
+            EditorGUILayout.BeginHorizontal();
+            EditorGUILayout.LabelField("my player code", OrDash(code));
+            using (new EditorGUI.DisabledScope(!Application.isPlaying))
+            {
+                if (MiniColorButton("Get", SyncOnceColor)) this.matchmaking.GetPlayerCode();
+            }
             using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(code)))
             {
                 if (GUILayout.Button("Copy", EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
