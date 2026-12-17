@@ -2,7 +2,7 @@ using System;
 
 namespace SaiGame.Services
 {
-    /// <summary>Response of GET /player-code: the caller's reusable personal code.</summary>
+    /// <summary>Response of GET /player-code and POST /player-code/rotate: the caller's personal code.</summary>
     [Serializable]
     public class PlayerCodeResponse
     {

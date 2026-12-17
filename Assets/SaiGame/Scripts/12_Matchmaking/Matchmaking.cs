@@ -279,6 +279,16 @@ namespace SaiGame.Services
             }, onError);
         }
 
+        /// <summary>Replaces this player's personal code; the old code stops working at once.</summary>
+        public void RotatePlayerCode(Action<string> onSuccess = null, Action<string> onError = null)
+        {
+            this.Request("POST", "/player-code/rotate", null, json =>
+            {
+                this.playerCode = JsonUtility.FromJson<PlayerCodeResponse>(json).player_code;
+                onSuccess?.Invoke(this.playerCode);
+            }, onError);
+        }
+
         /// <summary>
         /// Leader only: adds the player who owns a personal code, even one kicked before.
         /// A player who is alone leaves their own party or search; one with others or in a match is refused.

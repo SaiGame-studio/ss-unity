@@ -24,6 +24,8 @@ namespace SaiGame.Services
         private string modeKey = "";
         private string inviteCode = "";
         private string memberCode = "";
+        private string actionStatus = "No action yet";
+        private bool? actionSucceeded;
         private string gameplayRegion = "";
         private string buildGroup = "";
         private int styleTab;
@@ -57,11 +59,19 @@ namespace SaiGame.Services
             this.DrawLoginStatus();
             this.DrawGamerProgressStatus();
             this.DrawSyncStatus();
+            this.DrawActionStatus();
             EditorGUILayout.LabelField("state", OrDash(state?.state));
             EditorGUILayout.LabelField("party", OrDash(state?.party?.party_id));
             this.DrawMembers();
             EditorGUILayout.LabelField("ticket", string.IsNullOrEmpty(state?.ticket_id) ? "-" : state.ticket_id);
-            EditorGUILayout.LabelField("match", string.IsNullOrEmpty(state?.match_id) ? "-" : $"{state.match_id} (seat {state.seat}, team {(string.IsNullOrEmpty(state.team) ? "-" : state.team)})");
+            EditorGUILayout.LabelField("match", OrDash(state?.match_id));
+            if (!string.IsNullOrEmpty(state?.match_id))
+            {
+                // Seat and team on their own indented line under the match id.
+                EditorGUI.indentLevel++;
+                EditorGUILayout.LabelField($"seat {OrDash(state.seat)}, team {OrDash(state.team)}");
+                EditorGUI.indentLevel--;
+            }
             this.DrawInviteCode();
             this.DrawPlayerCode();
 
@@ -126,6 +136,12 @@ namespace SaiGame.Services
         private void DrawPooling(bool canCall)
         {
             EditorGUILayout.LabelField("Players or parties wait in a pool; the server pairs them and keeps each party on one team.", EditorStyles.miniLabel);
+            // The server only queues a region and build group the mode lists; start from its first ones.
+            MatchmakingMode poolMode = this.FindMode();
+            if (string.IsNullOrEmpty(this.gameplayRegion) && poolMode?.regions != null && poolMode.regions.Length > 0)
+                this.gameplayRegion = poolMode.regions[0];
+            if (string.IsNullOrEmpty(this.buildGroup) && poolMode?.build_groups != null && poolMode.build_groups.Length > 0)
+                this.buildGroup = poolMode.build_groups[0];
             this.gameplayRegion = EditorGUILayout.TextField("gameplay region", this.gameplayRegion);
             this.buildGroup = EditorGUILayout.TextField("build group", this.buildGroup);
             using (new EditorGUI.DisabledScope(!canCall))
@@ -134,36 +150,37 @@ namespace SaiGame.Services
                 EditorGUILayout.LabelField("find match as party", EditorStyles.boldLabel);
                 EditorGUILayout.LabelField("allowed party size", this.PartySizeText());
                 EditorGUILayout.BeginHorizontal();
-                if (ColorButton("Create Party", CreateColor, this.HasModeKey)) this.matchmaking.CreateParty(this.modeKey, _ => this.matchmaking.Sync());
-                if (ColorButton("Leave Party", StopColor, this.HasParty)) this.matchmaking.LeaveParty();
+                if (ColorButton("Create Party", CreateColor, this.HasModeKey)) this.matchmaking.CreateParty(this.modeKey, this.Done<CreatePartyResponse>("Create party", true), this.Failed("Create party"));
+                if (ColorButton("Leave Party", StopColor, this.HasParty)) this.matchmaking.LeaveParty(this.Done<MatchmakingSyncResponse>("Leave party"), this.Failed("Leave party"));
                 EditorGUILayout.EndHorizontal();
             }
             // Friends join the leader's party with its invite code when the mode allows parties larger than 1.
+            // Rotating the code is the Rotate button on the invite code row.
+            EditorGUILayout.BeginHorizontal();
             this.inviteCode = EditorGUILayout.TextField("party code", this.inviteCode);
             using (new EditorGUI.DisabledScope(!canCall))
             {
-                EditorGUILayout.BeginHorizontal();
-                if (ColorButton("Join by Code", JoinColor, !string.IsNullOrWhiteSpace(this.inviteCode))) this.matchmaking.JoinParty(this.inviteCode, _ => this.matchmaking.Sync());
-                if (ColorButton("Rotate Code", NotReadyColor, this.HasParty)) this.matchmaking.RotateInviteCode();
-                EditorGUILayout.EndHorizontal();
+                if (ColorButton("Join Party", JoinColor, !string.IsNullOrWhiteSpace(this.inviteCode), GUILayout.Width(90))) this.matchmaking.JoinParty(this.inviteCode, this.Done<MatchmakingParty>("Join party", true), this.Failed("Join party"));
             }
+            EditorGUILayout.EndHorizontal();
             // The leader adds a friend with the friend's personal player code, even one kicked before.
+            EditorGUILayout.BeginHorizontal();
             this.memberCode = EditorGUILayout.TextField("member player code", this.memberCode);
             using (new EditorGUI.DisabledScope(!canCall))
             {
-                if (ColorButton("Add by Code", JoinColor, this.HasParty && !string.IsNullOrWhiteSpace(this.memberCode)))
-                    this.matchmaking.AddMemberByCode(this.memberCode);
-                EditorGUILayout.BeginHorizontal();
-                if (ColorButton("Ready", ReadyColor, this.HasParty)) this.matchmaking.SetReady(true);
-                if (ColorButton("Unready", NotReadyColor, this.HasParty)) this.matchmaking.SetReady(false);
-                EditorGUILayout.EndHorizontal();
-
+                if (ColorButton("Add Member", JoinColor, this.HasParty && !string.IsNullOrWhiteSpace(this.memberCode), GUILayout.Width(90)))
+                    this.matchmaking.AddMemberByCode(this.memberCode, this.Done<MatchmakingSyncResponse>("Add member"), this.Failed("Add member"));
+            }
+            EditorGUILayout.EndHorizontal();
+            using (new EditorGUI.DisabledScope(!canCall))
+            {
+                // Ready and Unready are on the local player's member line.
                 EditorGUILayout.Space(4);
                 EditorGUI.DrawRect(EditorGUILayout.GetControlRect(false, 1), new Color(0.5f, 0.5f, 0.5f, 0.5f));
                 EditorGUILayout.Space(4);
                 EditorGUILayout.BeginHorizontal();
-                if (ColorButton("Queue in Pool", SearchColor, this.HasParty)) this.matchmaking.StartSearch(this.gameplayRegion, this.buildGroup);
-                if (ColorButton("Leave Pool", StopColor, this.HasTicket)) this.matchmaking.CancelSearch();
+                if (ColorButton("Queue in Pool", SearchColor, this.HasParty)) this.matchmaking.StartSearch(this.gameplayRegion, this.buildGroup, this.Done<MatchmakingSyncResponse>("Queue in pool"), this.Failed("Queue in pool"));
+                if (ColorButton("Leave Pool", StopColor, this.HasTicket)) this.matchmaking.CancelSearch(this.Done<MatchmakingSyncResponse>("Leave pool"), this.Failed("Leave pool"));
                 EditorGUILayout.EndHorizontal();
             }
         }
@@ -177,7 +194,7 @@ namespace SaiGame.Services
                 EditorGUILayout.Space(2);
                 EditorGUILayout.LabelField("open or find a room", EditorStyles.boldLabel);
                 EditorGUILayout.BeginHorizontal();
-                if (ColorButton("Create Room", CreateColor, this.HasModeKey)) this.matchmaking.CreateParty(this.modeKey, _ => this.matchmaking.Sync());
+                if (ColorButton("Create Room", CreateColor, this.HasModeKey)) this.matchmaking.CreateParty(this.modeKey, this.Done<CreatePartyResponse>("Create party", true), this.Failed("Create party"));
                 if (ColorButton("List Rooms", SyncOnceColor, this.HasModeKey)) this.LoadRooms();
                 EditorGUILayout.EndHorizontal();
             }
@@ -189,16 +206,16 @@ namespace SaiGame.Services
             using (new EditorGUI.DisabledScope(!canCall))
             {
                 EditorGUILayout.BeginHorizontal();
-                if (ColorButton("Join by Code", JoinColor, !string.IsNullOrWhiteSpace(this.inviteCode))) this.matchmaking.JoinParty(this.inviteCode, _ => this.matchmaking.Sync());
-                if (ColorButton("Rotate Code", NotReadyColor, this.HasParty)) this.matchmaking.RotateInviteCode();
+                if (ColorButton("Join by Code", JoinColor, !string.IsNullOrWhiteSpace(this.inviteCode))) this.matchmaking.JoinParty(this.inviteCode, this.Done<MatchmakingParty>("Join party", true), this.Failed("Join party"));
+                if (ColorButton("Rotate Code", NotReadyColor, this.HasParty)) this.matchmaking.RotateInviteCode(this.Done<string>("Rotate invite code"), this.Failed("Rotate invite code"));
                 EditorGUILayout.EndHorizontal();
 
                 EditorGUILayout.Space(2);
                 EditorGUILayout.LabelField("in the room", EditorStyles.boldLabel);
                 EditorGUILayout.BeginHorizontal();
-                if (ColorButton("Ready", ReadyColor, this.HasParty)) this.matchmaking.SetReady(true);
-                if (ColorButton("Unready", NotReadyColor, this.HasParty)) this.matchmaking.SetReady(false);
-                if (ColorButton("Leave Room", StopColor, this.HasParty)) this.matchmaking.LeaveParty();
+                if (ColorButton("Ready", ReadyColor, this.HasParty)) this.matchmaking.SetReady(true, this.Done<MatchmakingSyncResponse>("Ready"), this.Failed("Ready"));
+                if (ColorButton("Unready", NotReadyColor, this.HasParty)) this.matchmaking.SetReady(false, this.Done<MatchmakingSyncResponse>("Unready"), this.Failed("Unready"));
+                if (ColorButton("Leave Room", StopColor, this.HasParty)) this.matchmaking.LeaveParty(this.Done<MatchmakingSyncResponse>("Leave party"), this.Failed("Leave party"));
                 EditorGUILayout.EndHorizontal();
             }
         }
@@ -219,7 +236,7 @@ namespace SaiGame.Services
                 using (new EditorGUI.DisabledScope(!canCall))
                 {
                     if (GUILayout.Button("Join", EditorStyles.miniButton, GUILayout.Width(60)))
-                        this.matchmaking.JoinRoom(room.room_id, _ => this.matchmaking.Sync());
+                        this.matchmaking.JoinRoom(room.room_id, this.Done<MatchmakingParty>("Join room", true), this.Failed("Join room"));
                 }
                 EditorGUILayout.EndHorizontal();
             }
@@ -304,6 +321,40 @@ namespace SaiGame.Services
             EditorGUILayout.SelectableLabel(status, style, GUILayout.Height(style.CalcHeight(new GUIContent(status), EditorGUIUtility.currentViewWidth - 40)));
         }
 
+        /// <summary>The result of the last button pressed, so a refused call (for example a wrong region) is visible here.</summary>
+        private void DrawActionStatus()
+        {
+            GUIStyle style = new GUIStyle(EditorStyles.label) { wordWrap = true };
+            if (this.actionSucceeded == true) style.normal.textColor = SyncOkTextColor;
+            else if (this.actionSucceeded == false) style.normal.textColor = SyncFailedTextColor;
+            EditorGUILayout.BeginHorizontal();
+            GUILayout.Label("last action", GUILayout.ExpandWidth(false));
+            if (GUILayout.Button("Copy", EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
+                EditorGUIUtility.systemCopyBuffer = this.actionStatus;
+            GUILayout.FlexibleSpace();
+            EditorGUILayout.EndHorizontal();
+            EditorGUILayout.SelectableLabel(this.actionStatus, style,
+                GUILayout.Height(style.CalcHeight(new GUIContent(this.actionStatus), EditorGUIUtility.currentViewWidth - 40)));
+        }
+
+        /// <summary>Success callback of a button: records the result and optionally syncs.</summary>
+        private Action<T> Done<T>(string action, bool syncAfter = false) => _ =>
+        {
+            this.SetAction($"{action}: OK ({DateTime.Now:HH:mm:ss})", true);
+            if (syncAfter) this.matchmaking.Sync();
+        };
+
+        /// <summary>Error callback of a button: records the server's or the SDK's reason.</summary>
+        private Action<string> Failed(string action) => error =>
+            this.SetAction($"{action} failed ({DateTime.Now:HH:mm:ss}): {error}", false);
+
+        private void SetAction(string status, bool succeeded)
+        {
+            this.actionStatus = status;
+            this.actionSucceeded = succeeded;
+            this.Repaint();
+        }
+
         /// <summary>Selects the component's object and collapses every other component there, so only this one is open.</summary>
         private static void ShowComponent(Component component)
         {
@@ -366,9 +417,22 @@ namespace SaiGame.Services
                     GUILayout.Label("You", EditorStyles.boldLabel, GUILayout.ExpandWidth(false));
                 string target = member.profile_id;
                 if (MiniColorButton("Kick", StopColor))
-                    this.matchmaking.RemoveMember(target, _ => this.matchmaking.Sync());
+                    this.matchmaking.RemoveMember(target, this.Done<MatchmakingSyncResponse>("Kick", true), this.Failed("Kick"));
                 if (MiniColorButton("Transfer Leader", NotReadyColor))
-                    this.matchmaking.TransferLeader(target, _ => this.matchmaking.Sync());
+                    this.matchmaking.TransferLeader(target, this.Done<MatchmakingSyncResponse>("Transfer leader", true), this.Failed("Transfer leader"));
+                if (isSelf)
+                {
+                    // A small vertical separator, then the local player's own readiness.
+                    GUILayout.Space(4);
+                    Rect line = GUILayoutUtility.GetRect(1, EditorGUIUtility.singleLineHeight, GUILayout.Width(1));
+                    EditorGUI.DrawRect(line, new Color(0.5f, 0.5f, 0.5f, 0.5f));
+                    GUILayout.Space(4);
+                    using (new EditorGUI.DisabledScope(!Application.isPlaying))
+                    {
+                        if (MiniColorButton("Ready", ReadyColor)) this.matchmaking.SetReady(true, this.Done<MatchmakingSyncResponse>("Ready"), this.Failed("Ready"));
+                        if (MiniColorButton("Unready", NotReadyColor)) this.matchmaking.SetReady(false, this.Done<MatchmakingSyncResponse>("Unready"), this.Failed("Unready"));
+                    }
+                }
                 GUILayout.FlexibleSpace();
                 EditorGUILayout.EndHorizontal();
                 EditorGUILayout.Space(2);
@@ -469,7 +533,7 @@ namespace SaiGame.Services
             // Same action as the Rotate Code button below.
             using (new EditorGUI.DisabledScope(!Application.isPlaying || !this.HasParty))
             {
-                if (MiniColorButton("Rotate", NotReadyColor)) this.matchmaking.RotateInviteCode();
+                if (MiniColorButton("Rotate", NotReadyColor)) this.matchmaking.RotateInviteCode(this.Done<string>("Rotate invite code"), this.Failed("Rotate invite code"));
             }
             using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(code)))
             {
@@ -487,7 +551,8 @@ namespace SaiGame.Services
             EditorGUILayout.LabelField("my player code", OrDash(code));
             using (new EditorGUI.DisabledScope(!Application.isPlaying))
             {
-                if (MiniColorButton("Get", SyncOnceColor)) this.matchmaking.GetPlayerCode();
+                if (MiniColorButton("Get", SyncOnceColor)) this.matchmaking.GetPlayerCode(this.Done<string>("Get player code"), this.Failed("Get player code"));
+                if (MiniColorButton("Rotate", NotReadyColor)) this.matchmaking.RotatePlayerCode(this.Done<string>("Rotate player code"), this.Failed("Rotate player code"));
             }
             using (new EditorGUI.DisabledScope(string.IsNullOrEmpty(code)))
             {
@@ -517,13 +582,13 @@ namespace SaiGame.Services
             return clicked;
         }
 
-        private static bool ColorButton(string label, Color color, bool enabled = true)
+        private static bool ColorButton(string label, Color color, bool enabled = true, params GUILayoutOption[] options)
         {
             using (new EditorGUI.DisabledScope(!enabled))
             {
                 Color previous = GUI.backgroundColor;
                 GUI.backgroundColor = color;
-                bool clicked = GUILayout.Button(label);
+                bool clicked = GUILayout.Button(label, options);
                 GUI.backgroundColor = previous;
                 return clicked;
             }
