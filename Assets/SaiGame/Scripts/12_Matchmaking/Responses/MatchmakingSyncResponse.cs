@@ -21,5 +21,7 @@ namespace SaiGame.Services
         public string team;
         public int poll_after_ms;
         public bool unchanged;
+        /// <summary>Pending party invites; only sent while this player is in no party.</summary>
+        public MatchmakingInvite[] invites;
     }
 }

@@ -317,14 +317,32 @@ namespace SaiGame.Services
         }
 
         /// <summary>
-        /// Leader only: adds the player who owns a personal code, even one kicked before.
-        /// A player who is alone leaves their own party or search; one with others or in a match is refused.
+        /// Leader only: invites the player who owns a personal code. The player joins only after
+        /// calling AcceptInvite; a player who is in any party, searching or playing is refused
+        /// with PLAYER_UNAVAILABLE. The invite expires after two minutes; sending it again restarts it.
         /// </summary>
         public void AddMemberByCode(string playerCode, Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null)
         {
             if (!this.TryParty(onError, out MatchmakingParty party)) return;
             this.Send("POST", "/parties/current/add-member", JsonUtility.ToJson(new AddMemberRequest
             { party_id = party.party_id, roster_revision = party.roster_revision, player_code = playerCode?.Trim() }), this.Applied(onSuccess), onError);
+        }
+
+        /// <summary>
+        /// Joins the party that invited this player. Pending invites arrive in the sync state's
+        /// invites while this player is in no party. Accepting drops the player's other invites.
+        /// </summary>
+        public void AcceptInvite(string partyId, Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null)
+        {
+            this.Send("POST", "/parties/invites/accept", JsonUtility.ToJson(new PartyInviteRequest { party_id = partyId }),
+                this.Applied(onSuccess), onError);
+        }
+
+        /// <summary>Declines one party invite. Declining an expired invite also succeeds.</summary>
+        public void DeclineInvite(string partyId, Action<MatchmakingSyncResponse> onSuccess = null, Action<string> onError = null)
+        {
+            this.Send("POST", "/parties/invites/decline", JsonUtility.ToJson(new PartyInviteRequest { party_id = partyId }),
+                this.Applied(onSuccess), onError);
         }
 
         // ── Search and private matches ──────────────────────────────────────────
@@ -515,7 +533,10 @@ namespace SaiGame.Services
                 this.OnRequestFailure?.Invoke(error);
                 Fail(action, $"network {method} {path}", error, onError);
                 // The player already has an active match: load it so the game can rejoin.
-                if (path != "/sync" && error != null && error.Contains("\"MATCH_ALREADY_ASSIGNED\"")) this.Sync();
+                // The roster changed since the last sync (someone joined, left or was removed):
+                // load the new party so the next command carries the current roster revision.
+                if (path != "/sync" && error != null &&
+                    (error.Contains("\"MATCH_ALREADY_ASSIGNED\"") || error.Contains("\"PARTY_ROSTER_CHANGED\""))) this.Sync();
             };
             Action<string> ok = json =>
             {
