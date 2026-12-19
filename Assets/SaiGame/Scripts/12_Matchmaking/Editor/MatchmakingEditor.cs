@@ -199,10 +199,10 @@ namespace SaiGame.Services
             }
         }
 
-        /// <summary>Room: players open or join rooms; the match starts when enough members are ready. No search.</summary>
+        /// <summary>Room: players open or join rooms; the leader starts the match once every other member is ready. No search.</summary>
         private void DrawRoom(bool canCall)
         {
-            EditorGUILayout.LabelField("Players join a room; it starts when enough players are ready.", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("Players join a room; the leader starts it once every other member is ready.", EditorStyles.miniLabel);
             using (new EditorGUI.DisabledScope(!canCall))
             {
                 EditorGUILayout.Space(2);

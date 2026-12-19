@@ -32,15 +32,10 @@ namespace SaiGame.Services
         public int min_party_size;
         public int max_party_size;
         public bool solo_fill;
-        public int private_min_players;
-        public int private_max_players;
-        public bool allow_short_handed;
         public int min_players_to_start;
         public int reconnect_grace_seconds;
         public int max_wait_seconds;
         public string[] regions;
         public string[] build_groups;
-        public bool player_room_settings_enabled;
-        public string[] player_overridable;
     }
 }
