@@ -1104,6 +1104,7 @@ MonoBehaviour:
   battleSessions: {fileID: 8438002230962336466}
   battleScript: {fileID: 5292617345916487666}
   matchmaking: {fileID: 8791522988777548767}
+  matchEvents: {fileID: 8215438497452923381}
   serverEndpoint: 1
   domainOption: 1
   port: 443
@@ -1300,6 +1301,7 @@ GameObject:
   m_Component:
   - component: {fileID: 7691817319919259911}
   - component: {fileID: 8791522988777548767}
+  - component: {fileID: 8215438497452923381}
   m_Layer: 0
   m_Name: Matchmaking
   m_TagString: Untagged
@@ -1334,7 +1336,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 105dc9505fb344b69bc81161b95475fa, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SaiGame.Services.Matchmaking
-  autoSyncOnLogin: 0
+  autoSyncOnGamerProgressLoaded: 0
   currentState:
     player_count: 0
     team_setup: 
@@ -1350,10 +1352,65 @@ MonoBehaviour:
       roster_revision: 0
       state: 
       invite_expires_at: 
+      private: 0
       members: []
+    mode:
+      player_count: 0
+      team_setup: 
+      game_rule: 
+      client_transport: 
+      match_controller: 
+      matching_style: 
+      allow_room_code: 0
+      leave_match_leaves_party: 0
+      allow_join_in_progress: 0
+      mode_key: 
+      mode_name: 
+      rules_version: 0
+      enabled: 0
+      private_enabled: 0
+      public_enabled: 0
+      team_count: 0
+      team_size: 0
+      min_party_size: 0
+      max_party_size: 0
+      solo_fill: 0
+      min_players_to_start: 0
+      reconnect_grace_seconds: 0
+      max_wait_seconds: 0
+      regions: []
+      build_groups: []
     ticket_id: 
     match_id: 
     team: 
     poll_after_ms: 0
     unchanged: 0
+    invites: []
   lastInviteCode: 
+  playerCode: 
+  members: []
+--- !u!114 &8215438497452923381
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8745609914114940143}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 23df9fabfae2401f9b17d8e4207f5e55, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SaiGame.Services.MatchEvents
+  matchmaking: {fileID: 8791522988777548767}
+  eventType: custom
+  eventContent: 
+  lastEvent:
+    event_id: 
+    match_id: 
+    event_key: 
+    event_type: 
+    data: 
+    proposed_by: 
+    proposed_team: 
+    created_at: 
+    approved_by: []

@@ -66,6 +66,8 @@ namespace SaiGame.Services
         private readonly MatchmakingKeepAlive keepAlive = new MatchmakingKeepAlive();
 
         public MatchmakingSyncResponse CurrentState => this.currentState;
+        /// <summary>Changes on every sign-in session; a reply from an older session is dropped.</summary>
+        internal int SessionGeneration => this.sessionGeneration;
         public string LastInviteCode => this.lastInviteCode;
         /// <summary>The latest action log page of the current match, or null before the first poll.</summary>
         public MatchActionLogResponse LastMatchLog => this.lastMatchLog;
@@ -598,7 +600,7 @@ namespace SaiGame.Services
             this.Request(method, path, body, json => onSuccess?.Invoke(JsonUtility.FromJson<MatchmakingSyncResponse>(json)), onError, action);
         }
 
-        private void Request(string method, string path, string body, Action<string> onSuccess, Action<string> onError,
+        internal void Request(string method, string path, string body, Action<string> onSuccess, Action<string> onError,
             [CallerMemberName] string action = "")
         {
             if (SaiServer.Instance == null || !SaiServer.Instance.IsAuthenticated)
@@ -669,7 +671,7 @@ namespace SaiGame.Services
             this.syncSucceeded = succeeded;
         }
 
-        private static void Fail(string action, string reason, string error, Action<string> onError)
+        internal static void Fail(string action, string reason, string error, Action<string> onError)
         {
             if (SaiServer.Instance != null && SaiServer.Instance.ShowCallbackLog)
                 Debug.LogWarning($"<color=#66CCFF>[Matchmaking] {action}</color> → <b><color=#FF4444>onError</color></b> callback ({reason}) | Matchmaking.cs › {action} | {error}");
