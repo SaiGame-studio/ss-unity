@@ -87,6 +87,7 @@ namespace SaiGame.Services
             }
             this.DrawInviteCode();
             this.DrawPlayerCode();
+            this.DrawPendingInvites();
 
             // Buttons stay visible; they call the server, so they only work in Play mode.
             bool canCall = Application.isPlaying;
@@ -177,15 +178,7 @@ namespace SaiGame.Services
                 if (ColorButton("Join Party", JoinColor, !string.IsNullOrWhiteSpace(this.inviteCode), GUILayout.Width(90))) this.matchmaking.JoinParty(this.inviteCode, this.Done<MatchmakingParty>("Join party", true), this.Failed("Join party"));
             }
             EditorGUILayout.EndHorizontal();
-            // The leader adds a friend with the friend's personal player code, even one kicked before.
-            EditorGUILayout.BeginHorizontal();
-            this.memberCode = EditorGUILayout.TextField("member player code", this.memberCode);
-            using (new EditorGUI.DisabledScope(!canCall))
-            {
-                if (ColorButton("Add Member", JoinColor, this.HasParty && !string.IsNullOrWhiteSpace(this.memberCode), GUILayout.Width(90)))
-                    this.matchmaking.AddMemberByCode(this.memberCode, this.Done<MatchmakingSyncResponse>("Add member"), this.Failed("Add member"));
-            }
-            EditorGUILayout.EndHorizontal();
+            this.DrawAddMemberByCode(canCall);
             using (new EditorGUI.DisabledScope(!canCall))
             {
                 // Ready and Unready are on the local player's member line.
@@ -212,8 +205,22 @@ namespace SaiGame.Services
                 if (ColorButton("List Rooms", SyncOnceColor, this.HasModeKey)) this.LoadRooms();
                 EditorGUILayout.EndHorizontal();
             }
+            this.DrawAddMemberByCode(canCall);
             // Room codes are typed next to private rooms in the room list.
             this.DrawRoomList(canCall);
+        }
+
+        /// <summary>The leader invites a player with that player's personal code, even one kicked before; the player joins after accepting.</summary>
+        private void DrawAddMemberByCode(bool canCall)
+        {
+            EditorGUILayout.BeginHorizontal();
+            this.memberCode = EditorGUILayout.TextField("member player code", this.memberCode);
+            using (new EditorGUI.DisabledScope(!canCall))
+            {
+                if (ColorButton("Add Member", JoinColor, this.HasParty && !string.IsNullOrWhiteSpace(this.memberCode), GUILayout.Width(90)))
+                    this.matchmaking.AddMemberByCode(this.memberCode, this.Done<MatchmakingSyncResponse>("Add member"), this.Failed("Add member"));
+            }
+            EditorGUILayout.EndHorizontal();
         }
 
         private void DrawRoomList(bool canCall)
@@ -319,15 +326,17 @@ namespace SaiGame.Services
             bool? succeeded = Application.isPlaying ? this.matchmaking.SyncSucceeded : null;
             if (succeeded == true) style.normal.textColor = SyncOkTextColor;
             else if (succeeded == false) style.normal.textColor = SyncFailedTextColor;
-            EditorGUILayout.BeginHorizontal();
-            GUILayout.Label("sync status", GUILayout.ExpandWidth(false));
-            if (GUILayout.Button("Copy", EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
-                EditorGUIUtility.systemCopyBuffer = status;
-            GUILayout.FlexibleSpace();
-            EditorGUILayout.EndHorizontal();
-            // Selectable so part of the text can be copied too; wraps long errors.
+            // The row shows how long ago the server last answered; red once a seat would be lost.
+            float seconds = Application.isPlaying ? this.matchmaking.SecondsSinceLastSync : -1f;
+            GUIStyle agoStyle = new GUIStyle(EditorStyles.label);
+            if (seconds >= 0f) agoStyle.normal.textColor = seconds < SeatConnectionTimeoutSeconds ? SyncOkTextColor : SyncFailedTextColor;
+            EditorGUILayout.LabelField("sync status", seconds < 0f ? "-" : $"{Mathf.FloorToInt(seconds)} seconds ago", agoStyle);
+            // Selectable so part of the text can be copied; wraps long errors.
             EditorGUILayout.SelectableLabel(status, style, GUILayout.Height(style.CalcHeight(new GUIContent(status), EditorGUIUtility.currentViewWidth - 40)));
         }
+
+        // The server marks a seated player disconnected after this long without a request.
+        private const float SeatConnectionTimeoutSeconds = 30f;
 
         /// <summary>The result of the last button pressed, so a refused call (for example a wrong region) is visible here.</summary>
         private void DrawActionStatus()
@@ -335,14 +344,13 @@ namespace SaiGame.Services
             GUIStyle style = new GUIStyle(EditorStyles.label) { wordWrap = true };
             if (this.actionSucceeded == true) style.normal.textColor = SyncOkTextColor;
             else if (this.actionSucceeded == false) style.normal.textColor = SyncFailedTextColor;
+            // Label and result on one row, like the other fields; the result wraps and stays selectable.
+            float valueWidth = Mathf.Max(60f, EditorGUIUtility.currentViewWidth - EditorGUIUtility.labelWidth - 40f);
             EditorGUILayout.BeginHorizontal();
-            GUILayout.Label("last action", GUILayout.ExpandWidth(false));
-            if (GUILayout.Button("Copy", EditorStyles.miniButton, GUILayout.ExpandWidth(false)))
-                EditorGUIUtility.systemCopyBuffer = this.actionStatus;
-            GUILayout.FlexibleSpace();
-            EditorGUILayout.EndHorizontal();
+            EditorGUILayout.PrefixLabel("last action");
             EditorGUILayout.SelectableLabel(this.actionStatus, style,
-                GUILayout.Height(style.CalcHeight(new GUIContent(this.actionStatus), EditorGUIUtility.currentViewWidth - 40)));
+                GUILayout.Height(style.CalcHeight(new GUIContent(this.actionStatus), valueWidth)));
+            EditorGUILayout.EndHorizontal();
         }
 
         /// <summary>Success callback of a button: records the result and optionally syncs.</summary>
@@ -609,6 +617,44 @@ namespace SaiGame.Services
 
         /// <summary>Calls that start a party or room, or list rooms, need the mode they belong to.</summary>
         private bool HasModeKey => !string.IsNullOrWhiteSpace(this.modeKey);
+
+        /// <summary>
+        /// Invites sent to this player with their player code. Always shown; with no invite the row
+        /// and its buttons are disabled. The list comes from sync, so keep Auto Sync on or press Sync Once.
+        /// </summary>
+        private void DrawPendingInvites()
+        {
+            MatchmakingInvite[] invites = Application.isPlaying ? this.matchmaking.CurrentState?.invites : null;
+            int count = invites?.Length ?? 0;
+            EditorGUILayout.LabelField("pending invites", count.ToString());
+            EditorGUI.indentLevel++;
+            if (count == 0)
+            {
+                using (new EditorGUI.DisabledScope(true))
+                    this.DrawInviteRow("-", "no invite", null);
+            }
+            else
+            {
+                foreach (MatchmakingInvite invite in invites)
+                {
+                    if (invite == null) continue;
+                    string until = DateTime.TryParse(invite.expires_at, out DateTime expires) ? $", until {expires.ToLocalTime():HH:mm:ss}" : "";
+                    this.DrawInviteRow(OrDash(invite.mode_key), $"leader {OrDash(invite.leader_profile_id)}{until}", invite.party_id);
+                }
+            }
+            EditorGUI.indentLevel--;
+        }
+
+        private void DrawInviteRow(string label, string details, string partyId)
+        {
+            EditorGUILayout.BeginHorizontal();
+            EditorGUILayout.LabelField(label, details);
+            if (MiniColorButton("Accept", ReadyColor) && partyId != null)
+                this.matchmaking.AcceptInvite(partyId, this.Done<MatchmakingSyncResponse>("Accept invite"), this.Failed("Accept invite"));
+            if (MiniColorButton("Decline", StopColor) && partyId != null)
+                this.matchmaking.DeclineInvite(partyId, this.Done<MatchmakingSyncResponse>("Decline invite"), this.Failed("Decline invite"));
+            EditorGUILayout.EndHorizontal();
+        }
 
         private static bool MiniColorButton(string label, Color color)
         {

@@ -25,7 +25,11 @@ namespace SaiGame.Services
         private MatchActionLogResponse lastMatchLog;
         private int sessionGeneration;
 
-        private const int MaxBackoffMs = 30000;
+        // The server marks a seated player disconnected after 30 s without a request
+        // (SeatConnectionTimeout). A stuck request (InFlightTimeoutMs) plus the longest
+        // backoff must stay well below it, so a polling player never loses the seat.
+        private const int MaxBackoffMs = 8000;
+        private const int InFlightTimeoutMs = 10000;
         private const int FirstPollJitterMs = 1000;
 
         /// <summary>Raised whenever sync returns a new state version.</summary>
@@ -52,7 +56,14 @@ namespace SaiGame.Services
 
         private Coroutine syncLoop;
         private bool syncInFlight;
+        // Identifies the latest loop request; a response to an older one (timed out) is ignored.
+        private int inFlightToken;
+        private float inFlightSince;
         private int failedPolls;
+        // Unity stops coroutines when the component is disabled; the loop restarts on enable.
+        private bool resumeSyncOnEnable;
+        // Tracks the last server answer and sends sync from a background thread while the player loop is paused.
+        private readonly MatchmakingKeepAlive keepAlive = new MatchmakingKeepAlive();
 
         public MatchmakingSyncResponse CurrentState => this.currentState;
         public string LastInviteCode => this.lastInviteCode;
@@ -63,6 +74,8 @@ namespace SaiGame.Services
         /// <summary>Members of the current party (leader first, then join order). Empty without a party.</summary>
         public IReadOnlyList<MatchmakingMemberStatus> Members => this.members;
         public bool IsSyncing => this.syncLoop != null;
+        /// <summary>Seconds since the server last answered a sync or action poll, or -1 before the first answer.</summary>
+        public float SecondsSinceLastSync => this.keepAlive.SecondsSinceReply;
         /// <summary>Result of the latest sync: in progress, succeeded with the state, or failed with the reason.</summary>
         public string SyncStatus => this.syncStatus;
         /// <summary>True after a successful sync, false after a failed one, null before the first result.</summary>
@@ -88,8 +101,25 @@ namespace SaiGame.Services
             SaiServer.Instance.SaiAuth.OnLogoutSuccess += this.HandleLogoutSuccess;
         }
 
+        protected virtual void OnEnable()
+        {
+            if (!this.resumeSyncOnEnable) return;
+            this.resumeSyncOnEnable = false;
+            this.StartSync();
+        }
+
+        protected virtual void OnDisable()
+        {
+            if (this.syncLoop == null) return;
+            // The coroutine is already dead; clear it so IsSyncing and StartSync stay truthful.
+            this.syncLoop = null;
+            this.syncInFlight = false;
+            this.resumeSyncOnEnable = true;
+        }
+
         protected virtual void OnDestroy()
         {
+            this.keepAlive.Dispose();
             GamerProgress gamerProgress = SaiServer.Instance?.GamerProgress;
             if (gamerProgress != null)
             {
@@ -120,6 +150,7 @@ namespace SaiGame.Services
             this.lastSeq = 0;
             this.currentState = null;
             this.hasState = false;
+            this.keepAlive.ResetReply();
             this.lastInviteCode = null;
             this.playerCode = null;
             this.members.Clear();
@@ -137,13 +168,21 @@ namespace SaiGame.Services
         public void StartSync()
         {
             if (this.syncLoop != null) return;
+            if (!this.isActiveAndEnabled)
+            {
+                this.resumeSyncOnEnable = true;
+                return;
+            }
             this.syncLoop = StartCoroutine(this.SyncLoop());
+            this.keepAlive.Start();
             LogInfo(nameof(StartSync), "sync loop started");
         }
 
         /// <summary>Stops polling, for example after connecting to the game session.</summary>
         public void StopSync()
         {
+            this.resumeSyncOnEnable = false;
+            this.keepAlive.Stop();
             if (this.syncLoop == null) return;
             StopCoroutine(this.syncLoop);
             this.syncLoop = null;
@@ -157,13 +196,22 @@ namespace SaiGame.Services
             while (true)
             {
                 int waitMs = this.currentState != null && this.currentState.poll_after_ms > 0 ? this.currentState.poll_after_ms : 10000;
+                this.UpdateKeepAliveRequest();
                 if (!this.syncInFlight)
                 {
                     if (this.currentState?.state == "in_progress" && this.currentState.client_transport == HttpTransport)
                         this.PollActions(this.currentState.match_id);
                     else this.Sync();
                 }
-                while (this.syncInFlight) yield return null;
+                while (this.syncInFlight && Time.realtimeSinceStartup - this.inFlightSince < InFlightTimeoutMs / 1000f) yield return null;
+                if (this.syncInFlight)
+                {
+                    // A stuck request must not silence the player: drop it and poll again after a backoff.
+                    this.inFlightToken++;
+                    this.syncInFlight = false;
+                    this.failedPolls++;
+                    this.SetSyncStatus($"Sync timed out at {DateTime.Now:HH:mm:ss}", false);
+                }
                 if (this.failedPolls > 0)
                 {
                     int backoff = Math.Min(MaxBackoffMs, 1000 * (1 << Math.Min(this.failedPolls, 5)));
@@ -178,13 +226,19 @@ namespace SaiGame.Services
         {
             long known = this.hasState ? this.currentState.version : -1;
             string body = known >= 0 ? JsonUtility.ToJson(new MatchmakingSyncRequest { known_version = known }) : "";
-            this.syncInFlight = true;
+            int token = this.BeginInFlight();
             this.SetSyncStatus("Syncing...", this.syncSucceeded);
             int generation = this.sessionGeneration;
             this.Send("POST", "/sync", body,
                 state =>
                 {
                     if (generation != this.sessionGeneration) return;
+                    this.keepAlive.MarkReply();
+                    if (token != this.inFlightToken)
+                    {
+                        onSuccess?.Invoke(this.currentState);
+                        return;
+                    }
                     this.syncInFlight = false;
                     this.failedPolls = 0;
                     this.ApplyState(state);
@@ -194,11 +248,32 @@ namespace SaiGame.Services
                 },
                 error =>
                 {
-                    this.syncInFlight = false;
-                    this.failedPolls++;
-                    this.SetSyncStatus($"Sync failed at {DateTime.Now:HH:mm:ss}: {error}", false);
+                    if (token == this.inFlightToken)
+                    {
+                        this.syncInFlight = false;
+                        this.failedPolls++;
+                        this.SetSyncStatus($"Sync failed at {DateTime.Now:HH:mm:ss}: {error}", false);
+                    }
                     onError?.Invoke(error);
                 });
+        }
+
+        /// <summary>Gives the keep-alive thread the current URL, token and known version.</summary>
+        private void UpdateKeepAliveRequest()
+        {
+            SaiServer server = SaiServer.Instance;
+            if (server == null) return;
+            string token = server.HasValidAccessToken ? server.AccessToken : "";
+            string body = this.hasState ? JsonUtility.ToJson(new MatchmakingSyncRequest { known_version = this.currentState.version }) : "";
+            this.keepAlive.SetRequest($"{server.BaseUrl}{BasePath}/sync", token, body, server.GameId);
+        }
+
+        /// <summary>Marks a loop request as in flight and returns its token.</summary>
+        private int BeginInFlight()
+        {
+            this.syncInFlight = true;
+            this.inFlightSince = Time.realtimeSinceStartup;
+            return ++this.inFlightToken;
         }
 
         // ── Modes and party ─────────────────────────────────────────────────────
@@ -487,12 +562,14 @@ namespace SaiGame.Services
                 this.knownLeftSeats = 0;
                 this.lastMatchLog = null;
             }
-            this.syncInFlight = true;
+            int token = this.BeginInFlight();
             // JsonUtility emits empty strings for unset fields. A valid ID keeps poll requests portable.
             var poll = new MatchActionRequest { command = "poll", match_id = matchId, after = this.lastSeq,
                 request_id = MatchmakingRequestId.New() };
             this.SubmitAction(poll, page =>
             {
+                this.keepAlive.MarkReply();
+                if (token != this.inFlightToken) return;
                 this.syncInFlight = false;
                 this.failedPolls = 0;
                 if (this.currentState?.match_id != matchId) return;
@@ -508,6 +585,7 @@ namespace SaiGame.Services
                 else if (page.state != "in_progress" || someoneLeft) this.Sync();
             }, error =>
             {
+                if (token != this.inFlightToken) return;
                 this.syncInFlight = false;
                 this.failedPolls++;
                 if (error != null && error.Contains("MATCH_ACTION_LOG_NOT_FOUND")) this.Sync();
