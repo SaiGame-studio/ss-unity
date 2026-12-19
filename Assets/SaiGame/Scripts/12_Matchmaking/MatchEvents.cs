@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using UnityEngine;
 
 namespace SaiGame.Services
@@ -16,18 +17,27 @@ namespace SaiGame.Services
     public class MatchEvents : SaiBehaviour
     {
         public const int MaxEventKeyLength = 128;
+        /// <summary>Event type is 1 to this many of a-z 0-9 _.</summary>
+        public const int MaxEventTypeLength = 20;
         /// <summary>Event content is one line of at most this many characters.</summary>
         public const int MaxEventContentLength = 50;
+        /// <summary>The only event type match rewards read.</summary>
+        public const string RewardEventType = "game_reward";
+        /// <summary>Reward content prefix: add the winning seat letters, for example "winners-AC".</summary>
+        public const string WinnersPrefix = "winners-";
+        /// <summary>Reward content prefix: add the losing seat letters, for example "losers-BD".</summary>
+        public const string LosersPrefix = "losers-";
 
         private static readonly char[] LineBreaks = { '\r', '\n' };
+        private static readonly Regex EventTypePattern = new Regex("^[a-z0-9_]{1," + MaxEventTypeLength + "}$");
 
         [SerializeField] protected Matchmaking matchmaking;
 
         [Header("Event")]
-        [Tooltip("Event type: 1-64 of a-z 0-9 _, for example kill.")]
-        [SerializeField] protected string eventType = "custom";
-        [Tooltip("What happened, one line of at most 50 characters, for example \"A kill B\". Its slug becomes the event key and the text is sent as data.")]
-        [SerializeField] protected string eventContent = "";
+        [Tooltip("Event type: 1-20 of a-z 0-9 _. Match rewards read only game_reward.")]
+        [SerializeField] protected string eventType = RewardEventType;
+        [Tooltip("What happened, one line of at most 50 characters. For match rewards: winners- or losers- followed by seat letters, for example \"winners-AC\". Its slug becomes the event key and the text is sent as data.")]
+        [SerializeField] protected string eventContent = WinnersPrefix;
 
         [Header("Last Sent")]
         [SerializeField] protected MatchEventResponse lastEvent;
@@ -63,6 +73,12 @@ namespace SaiGame.Services
                 Matchmaking.Fail(nameof(SubmitEvent), "precondition", "No current match. Sync first.", onError);
                 return;
             }
+            if (string.IsNullOrEmpty(type) || !EventTypePattern.IsMatch(type))
+            {
+                Matchmaking.Fail(nameof(SubmitEvent), "precondition", $"Event type must be 1-{MaxEventTypeLength} of a-z 0-9 _.", onError);
+                return;
+            }
+            content ??= "";
             string key = ToEventKey(content);
             if (key.Length == 0)
             {
@@ -82,6 +98,19 @@ namespace SaiGame.Services
                 this.lastEvent = JsonUtility.FromJson<MatchEventResponse>(json);
                 onSuccess?.Invoke(this.lastEvent);
             }, onError);
+        }
+
+        /// <summary>Makes text a valid event type: lowercase, other characters become _, cut to MaxEventTypeLength.</summary>
+        public static string ToEventType(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            var type = new StringBuilder(Math.Min(text.Length, MaxEventTypeLength));
+            foreach (char raw in text.ToLowerInvariant())
+            {
+                if (type.Length >= MaxEventTypeLength) break;
+                type.Append((raw >= 'a' && raw <= 'z') || (raw >= '0' && raw <= '9') || raw == '_' ? raw : '_');
+            }
+            return type.ToString();
         }
 
         /// <summary>Makes text valid event content: line breaks become spaces, cut to MaxEventContentLength.</summary>

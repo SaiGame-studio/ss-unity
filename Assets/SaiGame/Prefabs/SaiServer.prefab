@@ -1402,8 +1402,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SaiGame.Services.MatchEvents
   matchmaking: {fileID: 8791522988777548767}
-  eventType: custom
-  eventContent: 
+  eventType: game_reward
+  eventContent: winners-
   lastEvent:
     event_id: 
     match_id: 

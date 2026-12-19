@@ -22,8 +22,8 @@ namespace SaiGame.Services
         public override void OnInspectorGUI()
         {
             serializedObject.Update();
-            EditorGUILayout.PropertyField(serializedObject.FindProperty("eventType"), new GUIContent("event type"));
-            this.DrawEventContent(serializedObject.FindProperty("eventContent"));
+            this.DrawCountedField(serializedObject.FindProperty("eventType"), "event type", MatchEvents.MaxEventTypeLength, MatchEvents.ToEventType);
+            this.DrawCountedField(serializedObject.FindProperty("eventContent"), "event content", MatchEvents.MaxEventContentLength, MatchEvents.ToEventContent);
             serializedObject.ApplyModifiedProperties();
 
             string key = this.matchEvents.EventKey;
@@ -64,16 +64,18 @@ namespace SaiGame.Services
             }
         }
 
-        // One-line input with a live character count; pasted line breaks become spaces and
-        // text past the limit is cut.
-        private void DrawEventContent(SerializedProperty content)
+        // One-line input with a live character count; clean turns the typed text into a valid
+        // value (for content: line breaks become spaces) and cuts it at the limit.
+        private void DrawCountedField(SerializedProperty property, string label, int max, System.Func<string, string> clean)
         {
             EditorGUILayout.BeginHorizontal();
             EditorGUI.BeginChangeCheck();
-            string value = EditorGUILayout.TextField(new GUIContent("event content", content.tooltip), content.stringValue);
-            if (EditorGUI.EndChangeCheck()) content.stringValue = MatchEvents.ToEventContent(value);
-            int count = content.stringValue?.Length ?? 0;
-            EditorGUILayout.LabelField($"{count}/{MatchEvents.MaxEventContentLength}", EditorStyles.miniLabel, GUILayout.Width(40));
+            string value = EditorGUILayout.TextField(new GUIContent(label, property.tooltip), property.stringValue);
+            if (EditorGUI.EndChangeCheck()) property.stringValue = clean(value);
+            int count = property.stringValue?.Length ?? 0;
+            // Zero-padded to the width of the limit, so 5 of 20 shows 05/20 and the label never jumps.
+            string digits = max.ToString().Length.ToString();
+            EditorGUILayout.LabelField($"{count.ToString("D" + digits)}/{max}", EditorStyles.miniLabel, GUILayout.Width(40));
             EditorGUILayout.EndHorizontal();
         }
     }

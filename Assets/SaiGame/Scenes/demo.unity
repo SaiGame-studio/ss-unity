@@ -598,7 +598,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8215438497452923381, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: eventContent
-      value: 
+      value: winners-
       objectReference: {fileID: 0}
     - target: {fileID: 8277413932139228352, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: m_LocalPosition.x
