@@ -67,24 +67,31 @@ namespace SaiGame.Services
             this.DrawMembers();
             EditorGUILayout.LabelField("ticket", string.IsNullOrEmpty(state?.ticket_id) ? "-" : state.ticket_id);
             EditorGUILayout.LabelField("match", OrDash(state?.match_id));
-            if (!string.IsNullOrEmpty(state?.match_id))
+            bool hasMatch = !string.IsNullOrEmpty(state?.match_id);
+            // Seat, team and the three match buttons always show on one indented line under the match id,
+            // then the player count. Start Match works for the room leader before the match exists;
+            // Finish Match and Leave Match need a match.
+            bool canStartRoom = this.styleTab == 1 && this.IsSelfLeader() && !hasMatch;
+            EditorGUI.indentLevel++;
+            EditorGUILayout.BeginHorizontal();
+            EditorGUILayout.LabelField($"seat {OrDash(hasMatch ? state.seat : null)}, team {OrDash(hasMatch ? state.team : null)}");
+            using (new EditorGUI.DisabledScope(!Application.isPlaying))
             {
-                // Seat, team and Leave Match on their own indented line under the match id.
-                EditorGUI.indentLevel++;
-                EditorGUILayout.BeginHorizontal();
-                EditorGUILayout.LabelField($"seat {OrDash(state.seat)}, team {OrDash(state.team)}");
-                using (new EditorGUI.DisabledScope(!Application.isPlaying))
+                using (new EditorGUI.DisabledScope(!canStartRoom))
+                    if (MiniColorButton("Start Match", ReadyColor))
+                        this.matchmaking.StartRoom(this.Done<MatchmakingSyncResponse>("Start match", true), this.Failed("Start match"));
+                using (new EditorGUI.DisabledScope(!hasMatch))
                 {
                     if (MiniColorButton("Finish Match", ReadyColor))
                         this.matchmaking.FinishMatch(log => this.SetAction(FinishText(log), true), this.Failed("Finish match"));
                     if (MiniColorButton("Leave Match", StopColor))
                         this.matchmaking.LeaveMatch(this.Done<MatchActionLogResponse>("Leave match"), this.Failed("Leave match"));
                 }
-                EditorGUILayout.EndHorizontal();
-                MatchActionLogResponse log = this.matchmaking.LastMatchLog;
-                EditorGUILayout.LabelField(log != null && log.match_id == state.match_id ? MatchSizeText(log) : "players -, teams -");
-                EditorGUI.indentLevel--;
             }
+            EditorGUILayout.EndHorizontal();
+            MatchActionLogResponse log = this.matchmaking.LastMatchLog;
+            EditorGUILayout.LabelField(hasMatch && log != null && log.match_id == state.match_id ? MatchSizeText(log) : "players -, teams -");
+            EditorGUI.indentLevel--;
             this.DrawInviteCode();
             this.DrawPlayerCode();
             this.DrawPendingInvites();
@@ -406,6 +413,18 @@ namespace SaiGame.Services
         private const float StatusColumnWidth = 70f;
 
         /// <summary>Draws Matchmaking.Members: one row per member as role, status, then profile id.</summary>
+        /// <summary>True when the local player is the leader of the current party or room.</summary>
+        private bool IsSelfLeader()
+        {
+            IReadOnlyList<MatchmakingMemberStatus> members = this.matchmaking.Members;
+            SaiServer server = this.matchmaking.GetComponentInParent<SaiServer>();
+            string selfId = server != null && server.GamerProgress != null ? server.GamerProgress.CurrentProgress?.id : null;
+            if (members == null || string.IsNullOrEmpty(selfId)) return false;
+            for (int i = 0; i < members.Count; i++)
+                if (members[i].profile_id == selfId) return members[i].IsLeader;
+            return false;
+        }
+
         private void DrawMembers()
         {
             IReadOnlyList<MatchmakingMemberStatus> members = this.matchmaking.Members;
@@ -465,12 +484,12 @@ namespace SaiGame.Services
                     {
                         if (MiniColorButton("Ready", ReadyColor)) this.matchmaking.SetReady(true, this.Done<MatchmakingSyncResponse>("Ready"), this.Failed("Ready"));
                         if (MiniColorButton("Unready", NotReadyColor)) this.matchmaking.SetReady(false, this.Done<MatchmakingSyncResponse>("Unready"), this.Failed("Unready"));
+                        // In the Pooling tab, the same Leave Party as above the party code sits with the player's own actions.
+                        if (this.styleTab == 0 && MiniColorButton("Leave Party", StopColor))
+                            this.matchmaking.LeaveParty(this.Done<MatchmakingSyncResponse>("Leave party"), this.Failed("Leave party"));
                         // In the Room tab, leaving the room sits with the player's own actions.
                         if (this.styleTab == 1 && MiniColorButton("Leave Room", StopColor))
                             this.matchmaking.LeaveParty(this.Done<MatchmakingSyncResponse>("Leave room"), this.Failed("Leave room"));
-                        // The room leader starts the match; the server never starts a room on its own.
-                        if (this.styleTab == 1 && member.IsLeader && MiniColorButton("Start Match", ReadyColor))
-                            this.matchmaking.StartRoom(this.Done<MatchmakingSyncResponse>("Start match", true), this.Failed("Start match"));
                         // The room leader switches the room between public and private (code only).
                         bool isPrivate = this.matchmaking.CurrentState?.party?.@private ?? false;
                         if (this.styleTab == 1 && member.IsLeader && MiniColorButton(isPrivate ? "Make Public" : "Make Private", JoinColor))
