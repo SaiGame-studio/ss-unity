@@ -442,7 +442,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 813458455079530658, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: autoLogin
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 1488241406118161127, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: adsHolder
@@ -508,17 +508,21 @@ PrefabInstance:
       propertyPath: m_LocalRotation.z
       value: -0
       objectReference: {fileID: 0}
+    - target: {fileID: 3731728121393147189, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
+      propertyPath: m_EditorClassIdentifier
+      value: Assembly-CSharp::SaiGame.Services.LuaScriptWriter
+      objectReference: {fileID: 0}
     - target: {fileID: 3797376410084372741, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: autoLoadOnLogin
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 5323172006139148077, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: endDate
-      value: 2026-12-06
+      value: 2026-12-27
       objectReference: {fileID: 0}
     - target: {fileID: 5323172006139148077, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: startDate
-      value: 2026-11-30
+      value: 2026-12-21
       objectReference: {fileID: 0}
     - target: {fileID: 6947051347779968379, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: testPoolUuid
@@ -654,7 +658,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8686393883881292769, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: envOverrideServerEndpoint
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8791522988777548767, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: autoSyncOnLogin
@@ -662,7 +666,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 8791522988777548767, guid: 3cd71439f244afb48a8cc771f5246221, type: 3}
       propertyPath: autoSyncOnGamerProgressLoaded
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
