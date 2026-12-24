@@ -1,6 +1,5 @@
 using System;
 using System.Threading.Tasks;
-using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -131,11 +130,9 @@ namespace SaiGame.Services
         /// <summary>Create sends entity_key; update sends is_active instead. Empty optional fields are not sent.</summary>
         private static string BuildEntityJson(EntityDefinitionInput input, bool isCreate)
         {
-            JObject json = new JObject
-            {
-                ["entity_type"] = input.entity_type ?? "",
-                ["name"] = input.name ?? "",
-            };
+            SaiJson json = SaiJson.NewObject();
+            json["entity_type"] = input.entity_type ?? "";
+            json["name"] = input.name ?? "";
             if (isCreate)
                 json["entity_key"] = input.entity_key ?? "";
             else
@@ -147,38 +144,38 @@ namespace SaiGame.Services
             if (!string.IsNullOrWhiteSpace(input.rarity))
                 json["rarity"] = input.rarity;
             if (!string.IsNullOrWhiteSpace(input.stats))
-                json["stats"] = JObject.Parse(input.stats);
+                json["stats"] = SaiJson.ParseObject(input.stats);
             if (!string.IsNullOrWhiteSpace(input.abilities))
-                json["abilities"] = JArray.Parse(input.abilities);
+                json["abilities"] = SaiJson.ParseArray(input.abilities);
             if (!string.IsNullOrWhiteSpace(input.metadata))
-                json["metadata"] = JObject.Parse(input.metadata);
-            return json.ToString(Newtonsoft.Json.Formatting.None);
+                json["metadata"] = SaiJson.ParseObject(input.metadata);
+            return json.ToJson();
         }
 
         /// <summary>The entity APIs return the definition object itself, with stats, abilities and metadata as JSON.</summary>
         private static EntityDefinitionData ParseEntity(string body)
         {
-            JObject json = JObject.Parse(body);
+            SaiJson json = SaiJson.ParseObject(body);
             return new EntityDefinitionData
             {
-                id = (string)json["id"],
-                game_id = (string)json["game_id"],
-                entity_key = (string)json["entity_key"],
-                entity_type = (string)json["entity_type"],
-                name = (string)json["name"],
-                description = (string)json["description"],
-                icon_url = (string)json["icon_url"],
-                rarity = (string)json["rarity"],
+                id = json["id"]?.AsString,
+                game_id = json["game_id"]?.AsString,
+                entity_key = json["entity_key"]?.AsString,
+                entity_type = json["entity_type"]?.AsString,
+                name = json["name"]?.AsString,
+                description = json["description"]?.AsString,
+                icon_url = json["icon_url"]?.AsString,
+                rarity = json["rarity"]?.AsString,
                 stats = JsonOrEmpty(json["stats"]),
                 abilities = JsonOrEmpty(json["abilities"]),
                 metadata = JsonOrEmpty(json["metadata"]),
-                is_active = (bool?)json["is_active"] ?? false,
+                is_active = json["is_active"]?.AsBool ?? false,
             };
         }
 
-        private static string JsonOrEmpty(JToken token)
+        private static string JsonOrEmpty(SaiJson token)
         {
-            return token == null || token.Type == JTokenType.Null ? "" : token.ToString(Newtonsoft.Json.Formatting.None);
+            return token == null || token.IsNull ? "" : token.ToJson();
         }
 #endif
     }

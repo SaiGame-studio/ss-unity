@@ -259,6 +259,7 @@ namespace SaiGame.Services
 
         private IEnumerator CheckTokenExpiration()
         {
+            int failures = 0;
             while (this.HasAccessToken)
             {
                 double timeUntilExpire = this.GetTokenRemainingSeconds();
@@ -271,25 +272,45 @@ namespace SaiGame.Services
                     if (SaiServer.Instance != null && SaiServer.Instance.ShowDebug)
                         Debug.Log($"Auto-refreshing token... (expires in {timeUntilExpire:F1}s)");
 
+                    bool done = false;
+                    string failure = null;
                     RefreshAuthToken(
                         response =>
                         {
+                            done = true;
                             if (SaiServer.Instance != null && SaiServer.Instance.ShowDebug)
                                 Debug.Log("Token auto-refreshed successfully!");
                         },
                         error =>
                         {
+                            failure = error ?? "unknown error";
+                            done = true;
                             if (SaiServer.Instance != null && SaiServer.Instance.ShowDebug)
                                 Debug.LogError($"Auto-refresh failed: {error}");
                         }
                     );
+                    while (!done) yield return null;
 
-                    yield break;
+                    // A successful refresh restarts this check through SetLoginData.
+                    if (failure == null || !IsRetryableRefreshFailure(failure)) yield break;
+
+                    // A network error or server outage must not end the session: retry with backoff,
+                    // otherwise the access token expires and every authenticated call stops.
+                    failures++;
+                    yield return new WaitForSecondsRealtime(Math.Min(MaxRefreshRetrySeconds, 1 << Math.Min(failures, 5)));
+                    continue;
                 }
 
                 yield return new WaitForSecondsRealtime(1f);
             }
         }
+
+        private const int MaxRefreshRetrySeconds = 30;
+
+        // Network failures (no response), rate limits and server errors are retried;
+        // a rejected refresh token (4xx) or a local precondition failure is not.
+        private static bool IsRetryableRefreshFailure(string error) =>
+            error.Contains("Response Code: 0") || error.Contains("Response Code: 429") || error.Contains("Response Code: 5");
 
         public void Register(string email, string username, string password, System.Action<RegisterResponse> onSuccess = null, System.Action<string> onError = null)
         {

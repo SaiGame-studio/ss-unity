@@ -5,8 +5,6 @@ using System.Collections;
 using System.Collections.Generic;
 using GooglePlayGames;
 using GooglePlayGames.BasicApi;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 #endif
 
 namespace SaiGame.Services
@@ -234,10 +232,9 @@ namespace SaiGame.Services
             if (string.IsNullOrWhiteSpace(json)) return null;
             try
             {
-                JToken enabled = JObject.Parse(json)["google_play_games_enabled"];
-                return enabled?.Type == JTokenType.Boolean ? enabled.Value<bool>() : (bool?)null;
+                return SaiJson.Parse(json)["google_play_games_enabled"]?.AsBool;
             }
-            catch (JsonException)
+            catch (FormatException)
             {
                 return null;
             }

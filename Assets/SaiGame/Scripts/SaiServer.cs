@@ -11,7 +11,7 @@ namespace SaiGame.Services
     [DefaultExecutionOrder(-100)]
     public class SaiServer : SaiSingleton<SaiServer>
     {
-        public const string PACKAGE_VERSION = "0.2.64";
+        public const string PACKAGE_VERSION = "0.2.65";
         public const string PACKAGE_NAME = "Sai Server";
         // Optional headers that tell the server which client sent a request; the client ID is the game ID.
         public const string CLIENT_ID_HEADER = "X-Client-ID";
@@ -47,6 +47,8 @@ namespace SaiGame.Services
         [SerializeField] protected Leaderboard leaderboard;
         [SerializeField] protected BattleSessions battleSessions;
         [SerializeField] protected BattleScript battleScript;
+        [SerializeField] protected Matchmaking matchmaking;
+        [SerializeField] protected MatchEvents matchEvents;
 
         [Header("Server Configuration")]
         [HideInInspector][SerializeField] protected ServerEndpointOption serverEndpoint = ServerEndpointOption.ProductionHttps;
@@ -194,6 +196,10 @@ namespace SaiGame.Services
         public BattleSessions BattleSessions => this.battleSessions;
 
         public BattleScript BattleScript => this.battleScript;
+
+        public Matchmaking Matchmaking => this.matchmaking;
+
+        public MatchEvents MatchEvents => this.matchEvents;
 
         public SaiAuth SaiAuth => saiAuth;
 
@@ -598,6 +604,8 @@ namespace SaiGame.Services
             this.LoadItemMove();
             this.LoadItemSwap();
             this.LoadBattleSessions();
+            this.LoadMatchmaking();
+            this.LoadMatchEvents();
             this.LoadBattleScript();
         }
 
@@ -893,6 +901,22 @@ namespace SaiGame.Services
             this.itemTag = GetComponentInChildren<ItemTag>();
             if (this.showDebugLog)
                 Debug.Log(transform.name + ": LoadItemTag", gameObject);
+        }
+
+        protected virtual void LoadMatchmaking()
+        {
+            if (this.matchmaking != null) return;
+            this.matchmaking = GetComponentInChildren<Matchmaking>();
+            if (this.showDebugLog)
+                Debug.Log(transform.name + ": LoadMatchmaking", gameObject);
+        }
+
+        protected virtual void LoadMatchEvents()
+        {
+            if (this.matchEvents != null) return;
+            this.matchEvents = GetComponentInChildren<MatchEvents>();
+            if (this.showDebugLog)
+                Debug.Log(transform.name + ": LoadMatchEvents", gameObject);
         }
 
         protected virtual void LoadBattleSessions()

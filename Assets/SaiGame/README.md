@@ -15,7 +15,7 @@ Full tutorials and documentation are available at: https://server.saigame.studio
 
 - **Pattern**: Service-based with Singleton (`SaiSingleton<T>`) and event-driven design
 - **Networking**: REST API via `UnityWebRequest` (GET/POST/PUT/PATCH/DELETE)
-- **Serialization**: `JsonUtility` with custom helpers; Newtonsoft.Json for the recursive Chain Quest tree
+- **Serialization**: `JsonUtility` with custom helpers; the built-in `SaiJson` parser for free-form JSON and the recursive Chain Quest tree
 - **Entry Point**: `SaiServer` singleton (`Scripts/SaiServer.cs`) manages all subsystems and HTTP communication against `https://api.saigame.studio`
 
 ## Project Structure
@@ -81,13 +81,12 @@ Assets/SaiGame/
 
 ## Quick Start
 
-1. Install the required package `com.unity.nuget.newtonsoft-json` (see Dependencies)
-2. Drop the `SaiServer` prefab into your scene
-3. Keep **Server Endpoint** on **Production HTTPS** (`https://api.saigame.studio`); `SERVER_ENDPOINT` in `.env` overrides it in the Editor
-4. Set your Game ID (required; the prefab ships with it empty)
-5. Enable `autoLoadOnLogin` on services that should load data after login (`PlayerItem` has no such option)
-6. After login, call `GamerProgress.CreateProgress` or `GamerProgress.GetProgress`; other service calls are blocked until GamerProgress is loaded
-7. Use events (e.g. `OnLoginSuccess`, `OnGetItemsSuccess`) to react to service responses
+1. Drop the `SaiServer` prefab into your scene
+2. Keep **Server Endpoint** on **Production HTTPS** (`https://api.saigame.studio`); `SERVER_ENDPOINT` in `.env` overrides it in the Editor
+3. Set your Game ID (required; the prefab ships with it empty)
+4. Enable `autoLoadOnLogin` on services that should load data after login (`PlayerItem` has no such option)
+5. After login, call `GamerProgress.CreateProgress` or `GamerProgress.GetProgress`; other service calls are blocked until GamerProgress is loaded
+6. Use events (e.g. `OnLoginSuccess`, `OnGetItemsSuccess`) to react to service responses
 
 ## Design Principles
 
@@ -99,7 +98,7 @@ Assets/SaiGame/
 
 ## Dependencies
 
-- **Required:** `com.unity.nuget.newtonsoft-json` (Chain Quest tree parsing). Add `"com.unity.nuget.newtonsoft-json": "3.2.2"` to the game's `Packages/manifest.json`, or install it by name in Package Manager. Without it the SDK does not compile.
+- No required packages. The SDK parses JSON with `JsonUtility` and its own `SaiJson`, so it does not need Newtonsoft.Json.
 - **Optional:** Steamworks.NET, only for Steam account link and Steam achievements. See [Steam setup](Scripts/10_Steam/Link/README.md).
 - `UnityEngine.Networking` (`UnityWebRequest`)
 - .NET Cryptography (AES)

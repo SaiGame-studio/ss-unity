@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Threading.Tasks;
-using Newtonsoft.Json.Linq;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -130,10 +129,11 @@ namespace SaiGame.Services
             {
                 try
                 {
-                    if (JObject.Parse(result.Body)["data"]?["permissions"] is JArray granted)
+                    SaiJson granted = SaiJson.Parse(result.Body)["data"]?["permissions"];
+                    if (granted != null && granted.Kind == SaiJsonKind.Array)
                     {
-                        foreach (JToken permission in granted)
-                            permissions.Add((string)permission);
+                        foreach (SaiJson permission in granted.Items)
+                            permissions.Add(permission.AsString);
                     }
                     permissionsChecked = true;
                 }
@@ -193,10 +193,10 @@ namespace SaiGame.Services
             string message = result.Body;
             try
             {
-                JObject json = JObject.Parse(result.Body);
-                string error = (string)json["error"];
-                string detail = (string)json["message"];
-                string code = (string)json["message_code"];
+                SaiJson json = SaiJson.ParseObject(result.Body);
+                string error = json["error"]?.AsString;
+                string detail = json["message"]?.AsString;
+                string code = json["message_code"]?.AsString;
                 message = string.IsNullOrEmpty(detail) || detail == error ? error : $"{error}: {detail}";
                 if (!string.IsNullOrEmpty(code))
                     message = $"{code} {message}";
