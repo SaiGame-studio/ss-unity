@@ -10,6 +10,28 @@ namespace SaiGame.Services
     {
         public const string SCRIPT_FOLDER_ASSET_PATH = "Assets/SaiGame/LuaScript/Scripts";
 
+        /// <summary>
+        /// Returns the folder that replaces <see cref="SCRIPT_FOLDER_ASSET_PATH"/>, or an empty value to keep it.
+        /// Set by the Editor-only EnvLoader from .env LUA_SCRIPT_FOLDER.
+        /// </summary>
+        public static Func<string> ScriptFolderOverride { get; set; }
+
+        /// <summary>True when the script folder comes from <see cref="ScriptFolderOverride"/> instead of the default.</summary>
+        public static bool IsScriptFolderOverridden => !string.IsNullOrWhiteSpace(ScriptFolderOverride?.Invoke());
+
+        /// <summary>
+        /// Full path of the folder where Lua scripts are created, downloaded and read.
+        /// Relative paths are resolved from the project root.
+        /// </summary>
+        public static string ScriptFolderFullPath
+        {
+            get
+            {
+                string folder = ScriptFolderOverride?.Invoke();
+                return Path.GetFullPath(string.IsNullOrWhiteSpace(folder) ? SCRIPT_FOLDER_ASSET_PATH : folder);
+            }
+        }
+
         [SerializeField] private string battleStartScriptName = "battle_start";
         [UnityEngine.Serialization.FormerlySerializedAs("battleTurnScriptName")]
         [SerializeField] private string customScriptName = "";
@@ -160,7 +182,7 @@ namespace SaiGame.Services
 
             string fileName = $"{scriptFile.ScriptName}.lua";
             scriptFile.SetLocalFile(fileName, scriptFile.ScriptName);
-            Directory.CreateDirectory(Path.GetFullPath(SCRIPT_FOLDER_ASSET_PATH));
+            Directory.CreateDirectory(ScriptFolderFullPath);
             File.WriteAllText(this.GetScriptFullPath(scriptFile), scriptFile.BackendScriptBody);
             onSuccess?.Invoke(fileName);
         }
@@ -235,7 +257,7 @@ namespace SaiGame.Services
 
         private void LoadLocalScriptFiles()
         {
-            string folderPath = Path.GetFullPath(SCRIPT_FOLDER_ASSET_PATH);
+            string folderPath = ScriptFolderFullPath;
             if (!Directory.Exists(folderPath))
             {
                 Directory.CreateDirectory(folderPath);
@@ -490,7 +512,7 @@ namespace SaiGame.Services
 
         private string GetScriptFullPath(ScriptFileRecord scriptFile)
         {
-            return Path.GetFullPath($"{SCRIPT_FOLDER_ASSET_PATH}/{scriptFile.FileName}");
+            return Path.Combine(ScriptFolderFullPath, scriptFile.FileName);
         }
 
         private string GetScriptName(ScriptFileRecord scriptFile)

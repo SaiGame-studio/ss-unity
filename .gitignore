@@ -86,6 +86,8 @@ crashlytics-build.properties
 # Lua scripts (source-controlled separately)
 /[Aa]ssets/SaiGame/LuaScript/Scripts/*.lua
 /[Aa]ssets/SaiGame/LuaScript/Scripts/*.lua.meta
+/[Aa]ssets/_LuaScripts/**/*.lua
+/[Aa]ssets/_LuaScripts/**/*.lua.meta
 
 # OS generated files
 .DS_Store

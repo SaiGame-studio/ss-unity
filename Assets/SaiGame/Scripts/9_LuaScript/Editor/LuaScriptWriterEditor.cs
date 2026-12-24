@@ -82,6 +82,8 @@ namespace SaiGame.Services
             GUI.backgroundColor = Color.white;
             EditorGUILayout.EndHorizontal();
 
+            this.DrawScriptFolder();
+
             EditorGUILayout.PropertyField(this.battleStartScriptName, new GUIContent("Battle Start Script File Name"));
 
             string battleStartScriptNameValue = this.NormalizeScriptName(this.battleStartScriptName.stringValue);
@@ -160,6 +162,20 @@ namespace SaiGame.Services
 
             this.DrawScriptFilesList();
             this.serializedObject.ApplyModifiedProperties();
+        }
+
+        private void DrawScriptFolder()
+        {
+            string fullPath = LuaScriptWriter.ScriptFolderFullPath.Replace('\\', '/');
+            string projectPath = FileUtil.GetProjectRelativePath(fullPath);
+            string source = LuaScriptWriter.IsScriptFolderOverridden ? "from .env" : "default";
+
+            using (new EditorGUI.DisabledScope(true))
+            {
+                EditorGUILayout.TextField(
+                    new GUIContent($"Script Folder ({source})", $"{fullPath}\nSet {EnvLoader.KEY_LUA_SCRIPT_FOLDER} in .env to change it."),
+                    string.IsNullOrEmpty(projectPath) ? fullPath : projectPath);
+            }
         }
 
         private void DrawHorizontalSeparator()
@@ -340,7 +356,7 @@ namespace SaiGame.Services
                 return LocalModifiedState.NotApplicable;
             }
 
-            string fullPath = Path.GetFullPath($"{LuaScriptWriter.SCRIPT_FOLDER_ASSET_PATH}/{fileNameValue}");
+            string fullPath = Path.Combine(LuaScriptWriter.ScriptFolderFullPath, fileNameValue);
             if (!File.Exists(fullPath))
             {
                 return LocalModifiedState.NotApplicable;
@@ -371,7 +387,7 @@ namespace SaiGame.Services
 
         private void DrawLocalScriptSize(string fileNameValue)
         {
-            string fullPath = Path.GetFullPath($"{LuaScriptWriter.SCRIPT_FOLDER_ASSET_PATH}/{fileNameValue}");
+            string fullPath = Path.Combine(LuaScriptWriter.ScriptFolderFullPath, fileNameValue);
             if (!File.Exists(fullPath))
             {
                 return;
@@ -489,27 +505,21 @@ namespace SaiGame.Services
         {
             this.EnsureScriptFolder();
 
-            string assetPath = this.GetScriptAssetPath(scriptName);
-            string fullPath = Path.GetFullPath(assetPath);
+            string fullPath = Path.Combine(LuaScriptWriter.ScriptFolderFullPath, $"{scriptName}.lua");
             if (File.Exists(fullPath))
             {
                 string currentContent = File.ReadAllText(fullPath);
                 if (string.IsNullOrWhiteSpace(currentContent))
                 {
-                    this.WriteLuaScriptTemplate(fullPath, assetPath, scriptTemplate);
+                    this.WriteLuaScriptTemplate(fullPath, scriptTemplate);
                     return;
                 }
 
-                this.SelectAsset(assetPath);
+                this.SelectScriptFile(fullPath);
                 return;
             }
 
-            this.WriteLuaScriptTemplate(fullPath, assetPath, scriptTemplate);
-        }
-
-        private string GetScriptAssetPath(string scriptName)
-        {
-            return $"{LuaScriptWriter.SCRIPT_FOLDER_ASSET_PATH}/{scriptName}.lua";
+            this.WriteLuaScriptTemplate(fullPath, scriptTemplate);
         }
 
         private string NormalizeScriptName(string scriptName)
@@ -551,12 +561,11 @@ namespace SaiGame.Services
             return true;
         }
 
-        private void WriteLuaScriptTemplate(string fullPath, string assetPath, string scriptTemplate)
+        private void WriteLuaScriptTemplate(string fullPath, string scriptTemplate)
         {
             File.WriteAllText(fullPath, scriptTemplate);
-            AssetDatabase.ImportAsset(assetPath);
             AssetDatabase.Refresh();
-            this.SelectAsset(assetPath);
+            this.SelectScriptFile(fullPath);
         }
 
         private string CreateBattleStartTemplate()
@@ -863,20 +872,19 @@ namespace SaiGame.Services
 
         private void EnsureScriptFolder()
         {
-            if (AssetDatabase.IsValidFolder(LuaScriptWriter.SCRIPT_FOLDER_ASSET_PATH))
-            {
-                return;
-            }
-
-            AssetDatabase.CreateFolder("Assets/SaiGame/LuaScript", "Scripts");
-            AssetDatabase.Refresh();
+            Directory.CreateDirectory(LuaScriptWriter.ScriptFolderFullPath);
         }
 
-        private void SelectAsset(string assetPath)
+        private void SelectScriptFile(string fullPath)
         {
-            Object scriptAsset = AssetDatabase.LoadAssetAtPath<Object>(assetPath);
+            string assetPath = FileUtil.GetProjectRelativePath(fullPath.Replace('\\', '/'));
+            Object scriptAsset = string.IsNullOrEmpty(assetPath)
+                ? null
+                : AssetDatabase.LoadAssetAtPath<Object>(assetPath);
             if (scriptAsset == null)
             {
+                // The .env folder can be outside Assets, where Unity has no asset to select.
+                EditorUtility.RevealInFinder(fullPath);
                 return;
             }
 

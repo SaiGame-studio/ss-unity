@@ -9,7 +9,7 @@ namespace SaiGame.Services
 {
     /// <summary>
     /// Reads .env file from project root and applies values to SaiServer / SaiAuth serialized fields.
-    /// Supported keys: GAME_ID, USERNAME, PASSWORD, SERVER_ENDPOINT.
+    /// Supported keys: GAME_ID, USERNAME, PASSWORD, SERVER_ENDPOINT, LUA_SCRIPT_FOLDER.
     /// Also parses .env.build, which BuildEnvSceneProcessor applies to player builds.
     /// </summary>
     public static class EnvLoader
@@ -18,6 +18,7 @@ namespace SaiGame.Services
         public const string KEY_USERNAME = "USERNAME";
         public const string KEY_PASSWORD = "PASSWORD";
         public const string KEY_SERVER_ENDPOINT = "SERVER_ENDPOINT";
+        public const string KEY_LUA_SCRIPT_FOLDER = "LUA_SCRIPT_FOLDER";
 
         public const string ENV_FILE_NAME = ".env";
         public const string BUILD_ENV_FILE_NAME = ".env.build";
@@ -28,6 +29,7 @@ namespace SaiGame.Services
         private static string editorGameId = "";
         private static string editorUsername;
         private static string editorPassword;
+        private static string editorLuaScriptFolder = "";
 
         public static string EnvFilePath => ProjectRootFile(ENV_FILE_NAME);
 
@@ -101,6 +103,20 @@ namespace SaiGame.Services
             }
         }
 
+        /// <summary>
+        /// Makes LuaScriptWriter use .env LUA_SCRIPT_FOLDER whenever it is set,
+        /// independent of "Load .env on Play".
+        /// </summary>
+        [InitializeOnLoadMethod]
+        private static void RegisterLuaScriptFolder()
+        {
+            LuaScriptWriter.ScriptFolderOverride = () =>
+            {
+                RefreshEditorPreview();
+                return editorLuaScriptFolder;
+            };
+        }
+
         private static void RefreshEditorPreview()
         {
             double now = EditorApplication.timeSinceStartup;
@@ -116,6 +132,9 @@ namespace SaiGame.Services
                 editorGameId = env.TryGetValue(KEY_GAME_ID, out string gameId) ? gameId.Trim() : "";
                 editorUsername = env.TryGetValue(KEY_USERNAME, out string username) ? username : null;
                 editorPassword = env.TryGetValue(KEY_PASSWORD, out string password) ? password : null;
+                editorLuaScriptFolder = env.TryGetValue(KEY_LUA_SCRIPT_FOLDER, out string luaScriptFolder)
+                    ? luaScriptFolder.Trim('"')
+                    : "";
             }
             catch (IOException)
             {

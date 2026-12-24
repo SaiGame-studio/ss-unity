@@ -97,6 +97,7 @@ TLS certificates are always validated. Validation is skipped only when the serve
 `.env` and `.env.build` live in the project root and are git-ignored. Copy them from [env.example.txt](Assets/SaiGame/env.example.txt) and [env.build.example.txt](Assets/SaiGame/env.build.example.txt).
 
 - `.env` (Editor only): `GAME_ID`, `USERNAME`, `PASSWORD`, `SERVER_ENDPOINT`. Applied in Play Mode when **Load .env on Play** and the matching override toggles are on in the `SaiServer` inspector ([EnvLoader.cs](Assets/SaiGame/Scripts/Editor/EnvLoader.cs)). Credentials are written to `PlayerPrefs`, not to serialized fields.
+- `.env` also accepts `LUA_SCRIPT_FOLDER`: the folder where the Editor creates, downloads and loads Lua scripts. It applies whenever it is set, without any toggle; when empty, `Assets/SaiGame/LuaScript/Scripts` is used ([LuaScriptWriter.cs](Assets/SaiGame/Scripts/9_LuaScript/LuaScriptWriter.cs)). Scripts in the default folder and in `Assets/_LuaScripts` are git-ignored; add a rule for any other folder.
 - `.env.build`: `GAME_ID` applied to every `SaiServer` in built scenes without modifying the assets ([BuildEnvSceneProcessor.cs](Assets/SaiGame/Scripts/Editor/BuildEnvSceneProcessor.cs)).
 
 Because the prefab ships with an empty Game ID, development in this repository takes `GAME_ID` from `.env`.
